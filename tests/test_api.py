@@ -59,6 +59,7 @@ def test_health_add_and_search_contract(tmp_path: Path) -> None:
     health = client.get("/health")
     assert health.status_code == 200
     assert health.json()["status"] == "ok"
+    assert health.json()["version"] == "0.2.0"
 
     payload = add_payload()
     added = client.post("/add", json=payload)
@@ -134,3 +135,77 @@ def test_required_llm_mode_fails_closed_without_credential(tmp_path: Path) -> No
     response = client.post("/add", json=add_payload())
     assert response.status_code == 503
     assert "OPENAI_API_KEY" in response.json()["detail"]
+
+
+def add_memories(client: TestClient, messages: list[dict], user_id: str = "ranking-user") -> None:
+    for index, message in enumerate(messages):
+        response = client.post(
+            "/add",
+            json={
+                "request_id": f"ranking-{index}",
+                "messages": [message],
+                "user_id": user_id,
+                "session_id": f"session-{index}",
+            },
+        )
+        assert response.status_code == 200
+
+
+def test_latest_and_earliest_preferences_use_source_time(tmp_path: Path) -> None:
+    client = TestClient(create_app(settings(tmp_path)))
+    add_memories(client, [
+        {"role": "user", "timestamp": 1704067200000, "content": "My favorite drink is coffee."},
+        {"role": "user", "timestamp": 1735689600000, "content": "Actually, I changed my favorite drink to jasmine tea."},
+    ])
+
+    latest = client.post(
+        "/search",
+        json={"query": "What is my latest favorite drink?", "user_id": "ranking-user", "top_k": 1},
+    ).json()["data"][0]
+    earliest = client.post(
+        "/search",
+        json={"query": "What was my first favorite drink?", "user_id": "ranking-user", "top_k": 1},
+    ).json()["data"][0]
+
+    assert "jasmine tea" in latest["content"]
+    assert "2025-01-01" in latest["content"]
+    assert "coffee" in earliest["content"]
+    assert "2024-01-01" in earliest["content"]
+
+
+def test_multi_hop_retrieval_returns_complementary_evidence(tmp_path: Path) -> None:
+    client = TestClient(create_app(settings(tmp_path)))
+    add_memories(client, [
+        {"role": "user", "timestamp": 1704067200000, "content": "Alice's mentor is Bob."},
+        {"role": "assistant", "timestamp": 1704153600000, "content": "Bob lives in Kyoto."},
+        {"role": "user", "timestamp": 1704240000000, "content": "Alice likes jazz music."},
+    ])
+
+    result = client.post(
+        "/search",
+        json={"query": "Where does Alice's mentor live?", "user_id": "ranking-user", "top_k": 2},
+    ).json()["data"]
+    evidence = " ".join(item["content"] for item in result)
+    assert "mentor is Bob" in evidence
+    assert "Bob lives in Kyoto" in evidence
+    assert [item["score"] for item in result] == sorted(
+        [item["score"] for item in result], reverse=True
+    )
+
+
+def test_choice_options_help_retrieve_exact_quantity(tmp_path: Path) -> None:
+    client = TestClient(create_app(settings(tmp_path)))
+    add_memories(client, [
+        {"role": "assistant", "timestamp": 1704067200000, "content": "The access token expires after 24 hours."},
+        {"role": "assistant", "timestamp": 1704153600000, "content": "The backup job runs every 12 hours."},
+    ])
+    result = client.post(
+        "/search",
+        json={
+            "query": "How long does the access token last?",
+            "options": ["12 hours", "24 hours", "48 hours"],
+            "user_id": "ranking-user",
+            "top_k": 1,
+        },
+    ).json()["data"][0]
+    assert "24 hours" in result["content"]
