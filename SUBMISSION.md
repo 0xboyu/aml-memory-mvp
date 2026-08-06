@@ -8,25 +8,25 @@ Copy the following technical information into the Agent Memory Leaderboard appli
 - Participant division: Academic Methods
 - Submission route: Code submission / organizer deployment
 - System name: AML Memory MVP
-- Version: 0.1.0
+- Version: 0.2.0
 - Repository: `https://github.com/0xboyu/aml-memory-mvp`
 - License: MIT
 
 ## Short method description
 
-AML Memory MVP is an evidence-only long-term memory retriever built for reproducibility and strict evaluation isolation. It persists each source message in SQLite, creates deterministic English and CJK lexical features, retrieves candidates with FTS5 BM25, and reranks with query coverage and light temporal evidence signals. Optional gpt-4o-mini calls add retrieval cues during Add and query expansion during Search; they never generate final answers. Search returns ranked original source evidence only.
+AML Memory MVP is an evidence-only long-term memory retriever built for reproducibility and strict evaluation isolation. It persists each source message in SQLite, creates deterministic English and CJK lexical features, retrieves candidates with FTS5 BM25, and reranks with informative-term coverage, exact date/number anchors, answer-option evidence, correction-aware temporal intent, and incremental maximal-marginal relevance for complementary multi-hop evidence. Optional gpt-4o-mini calls add per-message retrieval cues during Add and query facets during Search; they never generate final answers. Search returns timestamped original source evidence only.
 
 ## Docker build and run
 
 ```bash
-docker build -t aml-memory-mvp:0.1.0 .
+docker build -t aml-memory-mvp:0.2.0 .
 docker run --rm -p 8000:8000 \
   -e AML_DATABASE_PATH=/data/memory.db \
   -e AML_LLM_MODE=required \
   -e OPENAI_MODEL=gpt-4o-mini \
   -e OPENAI_API_KEY \
   -v aml-memory-data:/data \
-  aml-memory-mvp:0.1.0
+  aml-memory-mvp:0.2.0
 ```
 
 ## API entrypoints
@@ -44,10 +44,12 @@ docker run --rm -p 8000:8000 \
 - Add is synchronous and returns only when evidence is searchable.
 - Search accepts and returns at most Top K 100.
 - No external database is required.
+- gpt-4o-mini JSON output is capped at 256 tokens for Search and 1024 tokens for larger Add batches.
+- Configure a dedicated OpenAI API project with a USD 50 budget ceiling; supply its credential only through an organizer-approved secret channel.
 
 ## Source and changes disclosure
 
-Original implementation; no existing memory-system codebase was reused. Standard SQLite FTS5/BM25, Unicode normalization, CJK n-grams, lexical coverage ranking, and optional model-generated retrieval cues are disclosed in `DISCLOSURE.md`.
+Original implementation; no existing memory-system codebase was reused. Standard SQLite FTS5/BM25, Unicode normalization, CJK n-grams, temporal/anchor scoring, maximal-marginal-relevance selection, and optional model-generated retrieval cues are disclosed in `DISCLOSURE.md`.
 
 ## Information the participant must add
 
