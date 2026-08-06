@@ -22,7 +22,7 @@ AML Memory MVP is an evidence-only long-term memory retriever built for reproduc
 docker build -t aml-memory-mvp:0.2.0 .
 docker run --rm -p 8000:8000 \
   -e AML_DATABASE_PATH=/data/memory.db \
-  -e AML_LLM_MODE=required \
+  -e AML_LLM_MODE=best_effort \
   -e OPENAI_MODEL=gpt-4o-mini \
   -e OPENAI_API_KEY \
   -v aml-memory-data:/data \
@@ -45,7 +45,7 @@ docker run --rm -p 8000:8000 \
 - Search accepts and returns at most Top K 100.
 - No external database is required.
 - gpt-4o-mini JSON output is capped at 256 tokens for Search and 1024 tokens for larger Add batches.
-- Configure a dedicated OpenAI API project with a USD 50 budget ceiling; supply its credential only through an organizer-approved secret channel.
+- If the platform supports runtime secret injection, configure a dedicated OpenAI API project with a USD 50 budget ceiling and supply its credential only through an organizer-approved secret channel. Without a credential, `best_effort` mode automatically uses the deterministic retriever and keeps Add/Search available.
 
 ## Source and changes disclosure
 

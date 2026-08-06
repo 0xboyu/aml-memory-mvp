@@ -101,11 +101,12 @@ docker run --rm -p 8000:8000 \
   aml-memory-mvp:0.2.0
 ```
 
-Formal-rule mode, which refuses Add/Search unless `gpt-4o-mini` is available:
+Resilient formal-evaluation mode. It uses `gpt-4o-mini` when a runtime
+credential is injected and otherwise falls back to the deterministic retriever:
 
 ```bash
 docker run --rm -p 8000:8000 \
-  -e AML_LLM_MODE=required \
+  -e AML_LLM_MODE=best_effort \
   -e OPENAI_MODEL=gpt-4o-mini \
   -e OPENAI_API_KEY \
   -v aml-memory-data:/data \
