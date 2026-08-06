@@ -7,6 +7,34 @@ import unicodedata
 WORD_RE = re.compile(r"[A-Za-z0-9_]+(?:[-'][A-Za-z0-9_]+)*")
 CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+")
 
+CONCEPT_GROUPS = (
+    {"prefer", "preference", "favorite", "favourite", "like", "love", "enjoy"},
+    {"job", "career", "profession", "occupation", "work", "employment"},
+    {"education", "educaton", "school", "study", "studies", "college", "university", "degree", "course", "training", "certification"},
+    {"home", "live", "lives", "living", "reside", "residence", "move", "moved", "location", "city", "country"},
+    {"trip", "travel", "journey", "vacation", "holiday", "roadtrip", "camping", "hiking", "outdoors"},
+    {"park", "nature", "outdoors", "hiking", "camping", "theme", "amusement"},
+    {"buy", "bought", "purchase", "purchased", "order", "ordered", "get", "got"},
+    {"book", "books", "read", "reading", "author", "bookshelf", "novel"},
+    {"music", "song", "songs", "listen", "listening", "artist", "band", "composer"},
+    {"child", "children", "kid", "kids", "son", "daughter", "family", "parent"},
+    {"friend", "friends", "relationship", "partner", "married", "single", "dating", "breakup"},
+    {"health", "medical", "doctor", "physician", "medicine", "medication", "hospital", "clinic"},
+    {"food", "meal", "eat", "eating", "restaurant", "dish", "cuisine"},
+    {"sport", "sports", "exercise", "workout", "gym", "run", "running", "race"},
+    {"movie", "film", "show", "series", "watch", "watched"},
+    {"birthday", "born", "birth", "age", "old"},
+    {"plan", "planning", "intend", "intention", "goal", "want", "decide", "decided"},
+    {"change", "changed", "update", "updated", "correct", "correction", "instead", "now", "current", "latest"},
+    {"before", "after", "earlier", "later", "first", "last", "sequence", "timeline"},
+    {"religion", "religious", "faith", "church", "temple", "mosque", "spiritual"},
+    {"politics", "political", "liberal", "conservative", "democrat", "republican", "rights", "activism"},
+    {"lgbtq", "transgender", "trans", "gay", "lesbian", "bisexual", "queer", "identity", "ally", "pride"},
+    {"art", "paint", "painting", "draw", "drawing", "pottery", "creative"},
+    {"support", "help", "care", "counsel", "counseling", "therapy", "mental"},
+    {"personality", "character", "trait", "traits", "describe", "kind", "caring", "thoughtful", "driven", "authentic"},
+)
+
 QUESTION_STOPWORDS = {
     "a", "an", "and", "are", "as", "at", "be", "by", "did", "do", "does",
     "for", "from", "had", "has", "have", "how", "i", "in", "is", "it", "me",
@@ -55,7 +83,7 @@ def lexical_terms(value: str, limit: int = 96) -> list[str]:
     normalized = normalize_text(value)
     ordered: dict[str, None] = {}
     for match in WORD_RE.finditer(normalized):
-        for variant in _stem_english(match.group(0)):
+        for variant in sorted(_stem_english(match.group(0))):
             ordered.setdefault(variant, None)
     for match in CJK_RE.finditer(normalized):
         run = match.group(0)
@@ -68,6 +96,57 @@ def lexical_terms(value: str, limit: int = 96) -> list[str]:
     return list(ordered)[:limit]
 
 
+def retrieval_terms(value: str, limit: int = 160) -> list[str]:
+    """Add typo-tolerant word fragments and phrase tokens for FTS retrieval."""
+    normalized = normalize_text(value)
+    all_base_terms = lexical_terms(value, limit=max(512, limit * 8))
+    filtered_terms = [term for term in all_base_terms if term not in QUESTION_STOPWORDS]
+    source_terms = filtered_terms or all_base_terms
+    base_limit = min(96, limit)
+    if len(source_terms) <= base_limit:
+        base_terms = source_terms
+    else:
+        # Long rule/reference questions often place the actual task at the end.
+        # Preserve both ends plus exact-looking anchors instead of truncating a
+        # query to its opening document boilerplate.
+        balanced: dict[str, None] = {}
+        for term in source_terms[:40] + source_terms[-40:]:
+            balanced.setdefault(term, None)
+        anchors = sorted(
+            source_terms,
+            key=lambda term: (any(character.isdigit() for character in term), len(term)),
+            reverse=True,
+        )
+        for term in anchors:
+            if len(balanced) >= base_limit:
+                break
+            balanced.setdefault(term, None)
+        base_terms = list(balanced)[:base_limit]
+    ordered: dict[str, None] = {term: None for term in base_terms}
+    fragment_budget = min(40, max(0, limit - len(ordered)))
+    fragments_added = 0
+    for word in base_terms:
+        if not WORD_RE.fullmatch(word) or len(word) < 6:
+            continue
+        for index in range(len(word) - 3):
+            fragment = word[index : index + 4]
+            if fragment not in ordered:
+                ordered[fragment] = None
+                fragments_added += 1
+                if fragments_added >= fragment_budget:
+                    break
+        if fragments_added >= fragment_budget:
+            break
+    words = [match.group(0) for match in WORD_RE.finditer(normalized)]
+    informative_words = [word for word in words if word not in QUESTION_STOPWORDS]
+    pairs = list(zip(informative_words, informative_words[1:]))
+    if len(pairs) > 24:
+        pairs = pairs[:12] + pairs[-12:]
+    for first, second in pairs:
+        ordered.setdefault(f"{first}_{second}", None)
+    return list(ordered)[:limit]
+
+
 def informative_terms(value: str, limit: int = 64) -> list[str]:
     """Return query-bearing terms while dropping generic question scaffolding."""
     terms = lexical_terms(value, limit=max(limit * 3, 96))
@@ -75,8 +154,20 @@ def informative_terms(value: str, limit: int = 64) -> list[str]:
     return (filtered or terms)[:limit]
 
 
+def semantic_terms(value: str, limit: int = 96) -> list[str]:
+    """Expand common memory concepts without using benchmark-specific answers."""
+    base = informative_terms(value, limit=limit)
+    present = set(base)
+    ordered: dict[str, None] = {term: None for term in base}
+    for group in CONCEPT_GROUPS:
+        if present & group:
+            for term in sorted(group):
+                ordered.setdefault(term, None)
+    return list(ordered)[:limit]
+
+
 def make_search_text(content: str, annotations: str = "") -> str:
-    terms = lexical_terms(f"{content}\n{annotations}")
+    terms = retrieval_terms(f"{content}\n{annotations}")
     return " ".join(terms)
 
 

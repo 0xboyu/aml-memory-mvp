@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aml-memory-mvp"
-version = "0.2.0"
-description = "A reproducible temporal and multi-hop evidence retriever for the Agent Memory Leaderboard"
+version = "0.3.0"
+description = "A reproducible temporal, multi-hop, and conversation-window retriever for the Agent Memory Leaderboard"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

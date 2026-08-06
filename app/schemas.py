@@ -13,13 +13,6 @@ class MemoryMessage(BaseModel):
     content: str
     timestamp: int | None = None
 
-    @field_validator("content")
-    @classmethod
-    def content_must_not_be_blank(cls, value: str) -> str:
-        if not value.strip():
-            raise ValueError("content must not be blank")
-        return value
-
 
 class AddRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -69,4 +62,3 @@ class HealthResponse(BaseModel):
     version: str
     llm_mode: str
     llm_ready: bool
-

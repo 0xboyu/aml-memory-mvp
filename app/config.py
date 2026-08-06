@@ -15,6 +15,7 @@ class Settings:
     openai_model: str
     openai_timeout_seconds: float
     candidate_limit: int
+    max_output_chars: int = 240_000
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -30,5 +31,5 @@ class Settings:
             openai_model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
             openai_timeout_seconds=float(os.getenv("OPENAI_TIMEOUT_SECONDS", "90")),
             candidate_limit=max(100, int(os.getenv("AML_CANDIDATE_LIMIT", "400"))),
+            max_output_chars=max(32_000, int(os.getenv("AML_MAX_OUTPUT_CHARS", "240000"))),
         )
-

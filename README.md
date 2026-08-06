@@ -1,6 +1,6 @@
 # AML Memory MVP
 
-A reproducible, evidence-only memory system for the **Textual Memory / Academic Methods** track of the 2026 Agent Memory Challenge. Version 0.2 adds temporal-governance, exact-anchor, option-aware, and multi-hop evidence-set reranking while keeping the deployment surface intentionally small.
+A reproducible, evidence-only memory system for the **Textual Memory / Academic Methods** track of the 2026 Agent Memory Challenge. Version 0.3 adds typo-tolerant semantic retrieval, conversation-neighbor expansion, verbatim evidence windows, and bounded output while keeping the deployment surface intentionally small.
 
 The service implements the current synchronous `Add` and `Search` contract. It stores every source message with strict `user_id` isolation, indexes English and CJK text with SQLite FTS5 plus character n-grams, and returns ranked source evidence. It deliberately does **not** generate final answers.
 
@@ -23,10 +23,11 @@ Add messages
 
 Search query
     ├─ optional gpt-4o-mini facets, query expansion, and time intent
-    ├─ FTS5 BM25 candidate retrieval
+    ├─ Porter FTS5 BM25 with English typo fragments and CJK n-grams
+    ├─ generic concept and adjacent-turn candidate expansion
     ├─ informative-term, option, date/number, and correction scoring
     ├─ incremental MMR for complementary multi-hop evidence
-    └─ top_k timestamped original message evidence
+    └─ top_k timestamped, bounded, verbatim conversation windows
 ```
 
 ## API
@@ -94,11 +95,11 @@ The response is sent only after every message is persisted and immediately searc
 Local deterministic mode, with no model credential:
 
 ```bash
-docker build -t aml-memory-mvp:0.2.0 .
+docker build -t aml-memory-mvp:0.3.0 .
 docker run --rm -p 8000:8000 \
   -e AML_LLM_MODE=off \
   -v aml-memory-data:/data \
-  aml-memory-mvp:0.2.0
+  aml-memory-mvp:0.3.0
 ```
 
 Resilient formal-evaluation mode. It uses `gpt-4o-mini` when a runtime
@@ -110,7 +111,7 @@ docker run --rm -p 8000:8000 \
   -e OPENAI_MODEL=gpt-4o-mini \
   -e OPENAI_API_KEY \
   -v aml-memory-data:/data \
-  aml-memory-mvp:0.2.0
+  aml-memory-mvp:0.3.0
 ```
 
 Do not put credentials in the image, repository, URL, screenshots, or logs.
@@ -144,6 +145,7 @@ pytest
 | `OPENAI_MODEL` | `gpt-4o-mini` | Model locked for current Full rule |
 | `OPENAI_BASE_URL` | OpenAI v1 | Compatible API base URL |
 | `AML_CANDIDATE_LIMIT` | `400` | Retrieval candidates before reranking |
+| `AML_MAX_OUTPUT_CHARS` | `240000` | Evidence-output safety budget for the shared Answer context |
 
 The model path makes at most one bounded JSON call per Add request and one per Search request. Search analysis is capped at 256 output tokens; Add indexing is capped dynamically between 256 and 1024 tokens according to batch size. For the challenge run, use a dedicated OpenAI API project with a monthly budget no higher than USD 50. The application does not embed credentials or silently switch to another model.
 
@@ -153,17 +155,26 @@ When `AML_API_KEY` is set, both `Authorization: Bearer`, `Authorization: Token`,
 
 GitHub Actions runs unit tests and a Docker-level Add/Search smoke test on every push. The system uses a single worker by default because SQLite coordinates all concurrent requests through WAL and a 60-second busy timeout. The evaluator may still call the service concurrently.
 
-For a formal submission, bind the score to the public Git commit and the image tag `0.2.0`. Do not change that version after a Full run is accepted.
+Optional retrieval-only development checks can be run against separately downloaded public datasets. They use evidence/session annotations only, never answer labels, and the datasets are not packaged with the service:
+
+```bash
+python scripts/eval_locomo_retrieval.py /path/to/locomo10.json
+python scripts/eval_longmemeval_retrieval.py /path/to/longmemeval_s_cleaned.json --per-type 5
+```
+
+For a formal submission, bind the score to the public Git commit and the image tag `0.3.0`. Do not change that version after a Full run is accepted.
 
 ## Originality and disclosure
 
 This submission is original glue and retrieval code created for the 2026 Agent Memory Challenge. It does not copy an existing memory-system repository or reproduce a paper implementation. It uses standard information-retrieval techniques:
 
 - SQLite FTS5 BM25 candidate retrieval;
-- deterministic Unicode normalization and CJK character n-grams;
+- deterministic Unicode normalization, Porter stemming, typo fragments, and CJK character n-grams;
+- general concept expansion and source-order-safe adjacent-turn retrieval;
 - informative-term coverage, exact date/number anchors, and option-aware scoring;
 - latest/earliest/sequence intent with correction-aware temporal governance;
 - incremental maximal-marginal-relevance selection for complementary multi-hop evidence;
+- bounded verbatim conversation windows with stable source identifiers;
 - optional per-message indexing cues and query facets that are never returned as answers.
 
 See [DISCLOSURE.md](DISCLOSURE.md) for the complete statement and [SUBMISSION.md](SUBMISSION.md) for the prepared submission material.

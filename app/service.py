@@ -13,8 +13,9 @@ from .text import (
     exact_anchor_score,
     fts_query,
     informative_terms,
-    lexical_terms,
     normalize_text,
+    retrieval_terms,
+    semantic_terms,
     temporal_intent,
 )
 
@@ -41,10 +42,12 @@ class MemoryService:
             combined += " " + " ".join(analysis.terms)
         if analysis.facets:
             combined += " " + " ".join(analysis.facets)
-        terms = lexical_terms(combined, limit=48)
+        combined += " " + " ".join(semantic_terms(request.query, limit=96))
+        terms = retrieval_terms(combined, limit=160)
         query = fts_query(terms)
 
         candidates: list[MemoryRow] = []
+        neighbor_boost: dict[str, float] = {}
         if query:
             try:
                 candidates = self.database.search(
@@ -54,15 +57,35 @@ class MemoryService:
                 )
             except Exception:
                 candidates = []
-        if len(candidates) < request.top_k:
+        # Conversation questions frequently match the setup turn while the
+        # answer lives in the immediately adjacent reply. Expand around the
+        # strongest lexical seeds before adding broad fallback candidates.
+        if candidates:
+            seed_ids = [row.id for row in candidates[:32]]
             seen = {row.id for row in candidates}
-            for row in self.database.recent(request.user_id, self.settings.candidate_limit):
+            for row, distance, seed_rank in self.database.neighbors(
+                request.user_id,
+                seed_ids,
+                radius=2,
+            ):
+                if distance:
+                    proximity = 0.20 / distance
+                    rank_discount = 1.0 / (1.0 + 0.08 * seed_rank)
+                    neighbor_boost[row.id] = max(
+                        neighbor_boost.get(row.id, 0.0),
+                        proximity * rank_discount,
+                    )
                 if row.id not in seen:
                     candidates.append(row)
                     seen.add(row.id)
-
         query_terms = set(informative_terms(request.query, limit=48))
-        expansion_terms = set(informative_terms(" ".join(analysis.terms + analysis.facets), limit=48))
+        semantic_expansion = semantic_terms(request.query, limit=96)
+        expansion_terms = set(
+            informative_terms(
+                " ".join(analysis.terms + analysis.facets + semantic_expansion),
+                limit=96,
+            )
+        ) - query_terms
         option_text = " ".join(request.options or [])
         option_terms = set(informative_terms(option_text, limit=48))
         intent = analysis.temporal_intent
@@ -105,6 +128,7 @@ class MemoryService:
                 + phrase
                 + time_score
                 + correction_score
+                + neighbor_boost.get(row.id, 0.0)
             )
             if not math.isfinite(score):
                 score = 0.0
@@ -139,15 +163,46 @@ class MemoryService:
                     similarity = len(terms_for_row & best_terms) / len(union)
                     max_redundancy[row.id] = max(max_redundancy[row.id], similarity)
 
+        # Return compact verbatim conversation windows. Every line remains a
+        # traceable source record; no summary or answer is synthesized.
+        window_rows: dict[int, list[MemoryRow]] = {}
+        if selected:
+            for context_row, _distance, seed_rank in self.database.neighbors(
+                request.user_id,
+                [row.id for _, row in selected],
+                radius=2,
+            ):
+                window_rows.setdefault(seed_rank, []).append(context_row)
+
         output: list[SearchItem] = []
-        for score, row in selected:
+        output_characters = 0
+        for index, (score, row) in enumerate(selected):
+            context = window_rows.get(index, [row])
+            context.sort(key=MemoryRow.source_order)
+            evidence_lines: list[str] = []
+            for source in context:
+                if source.occurred_at is not None:
+                    source_created_at = datetime.fromtimestamp(
+                        source.occurred_at / 1000,
+                        tz=timezone.utc,
+                    )
+                    source_time = source_created_at.isoformat().replace("+00:00", "Z")
+                    evidence_lines.append(
+                        f"[{source.id} | {source.role} | {source_time}] {source.content}"
+                    )
+                else:
+                    evidence_lines.append(f"[{source.id} | {source.role}] {source.content}")
+            evidence = "\n".join(evidence_lines)
+            if output_characters + len(evidence) > self.settings.max_output_chars:
+                anchor_lines = [line for line in evidence_lines if line.startswith(f"[{row.id} |")]
+                evidence = anchor_lines[0] if anchor_lines else evidence_lines[0]
+            if output and output_characters + len(evidence) > self.settings.max_output_chars:
+                break
+            output_characters += len(evidence)
             if row.occurred_at is not None:
                 created_at = datetime.fromtimestamp(row.occurred_at / 1000, tz=timezone.utc)
-                source_time = created_at.isoformat().replace("+00:00", "Z")
-                evidence = f"[{row.role} | {source_time}] {row.content}"
             else:
                 created_at = datetime.fromisoformat(row.created_at)
-                evidence = f"[{row.role}] {row.content}"
             output.append(
                 SearchItem(
                     id=row.id,

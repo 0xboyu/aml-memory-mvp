@@ -8,25 +8,25 @@ Copy the following technical information into the Agent Memory Leaderboard appli
 - Participant division: Academic Methods
 - Submission route: Code submission / organizer deployment
 - System name: AML Memory MVP
-- Version: 0.2.0
+- Version: 0.3.0
 - Repository: `https://github.com/0xboyu/aml-memory-mvp`
 - License: MIT
 
 ## Short method description
 
-AML Memory MVP is an evidence-only long-term memory retriever built for reproducibility and strict evaluation isolation. It persists each source message in SQLite, creates deterministic English and CJK lexical features, retrieves candidates with FTS5 BM25, and reranks with informative-term coverage, exact date/number anchors, answer-option evidence, correction-aware temporal intent, and incremental maximal-marginal relevance for complementary multi-hop evidence. Optional gpt-4o-mini calls add per-message retrieval cues during Add and query facets during Search; they never generate final answers. Search returns timestamped original source evidence only.
+AML Memory MVP is an evidence-only long-term memory retriever built for reproducibility and strict evaluation isolation. It persists each source message in SQLite, creates Porter-stemmed English, typo-fragment, phrase, and CJK lexical features, retrieves candidates with FTS5 BM25, expands around adjacent source turns, and reranks with general semantic concepts, informative-term coverage, exact anchors, answer-option evidence, correction-aware temporal intent, and incremental maximal-marginal relevance. Search returns bounded, timestamped, verbatim conversation windows with stable source identifiers. Optional gpt-4o-mini calls add per-message retrieval cues during Add and query facets during Search; they never generate final answers.
 
 ## Docker build and run
 
 ```bash
-docker build -t aml-memory-mvp:0.2.0 .
+docker build -t aml-memory-mvp:0.3.0 .
 docker run --rm -p 8000:8000 \
   -e AML_DATABASE_PATH=/data/memory.db \
   -e AML_LLM_MODE=best_effort \
   -e OPENAI_MODEL=gpt-4o-mini \
   -e OPENAI_API_KEY \
   -v aml-memory-data:/data \
-  aml-memory-mvp:0.2.0
+  aml-memory-mvp:0.3.0
 ```
 
 ## API entrypoints
@@ -44,12 +44,13 @@ docker run --rm -p 8000:8000 \
 - Add is synchronous and returns only when evidence is searchable.
 - Search accepts and returns at most Top K 100.
 - No external database is required.
+- Search evidence is capped at 240,000 characters to protect the shared Answer context.
 - gpt-4o-mini JSON output is capped at 256 tokens for Search and 1024 tokens for larger Add batches.
 - If the platform supports runtime secret injection, configure a dedicated OpenAI API project with a USD 50 budget ceiling and supply its credential only through an organizer-approved secret channel. Without a credential, `best_effort` mode automatically uses the deterministic retriever and keeps Add/Search available.
 
 ## Source and changes disclosure
 
-Original implementation; no existing memory-system codebase was reused. Standard SQLite FTS5/BM25, Unicode normalization, CJK n-grams, temporal/anchor scoring, maximal-marginal-relevance selection, and optional model-generated retrieval cues are disclosed in `DISCLOSURE.md`.
+Original implementation; no existing memory-system codebase was reused. Standard SQLite FTS5/BM25, Unicode normalization, stemming, typo fragments, general concept expansion, adjacent source windows, temporal/anchor scoring, maximal-marginal-relevance selection, and optional model-generated retrieval cues are disclosed in `DISCLOSURE.md`.
 
 ## Information the participant must add
 

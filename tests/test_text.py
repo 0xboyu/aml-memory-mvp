@@ -5,6 +5,8 @@ from app.text import (
     fts_query,
     informative_terms,
     lexical_terms,
+    retrieval_terms,
+    semantic_terms,
     temporal_intent,
 )
 
@@ -38,3 +40,13 @@ def test_temporal_intent_distinguishes_latest_and_earliest() -> None:
 def test_exact_anchors_and_update_markers() -> None:
     assert exact_anchor_score("Did it happen in 2024?", "The event happened in 2024.") > 0
     assert contains_update_marker("Actually, I changed it to jasmine tea.")
+
+
+def test_retrieval_terms_tolerate_typos_and_compounds() -> None:
+    assert set(retrieval_terms("bookshelf")) & set(retrieval_terms("books"))
+    assert set(retrieval_terms("persue")) & set(retrieval_terms("pursue"))
+
+
+def test_semantic_terms_expand_general_memory_concepts() -> None:
+    terms = set(semantic_terms("What career did I choose after university?"))
+    assert {"profession", "education", "degree"} <= terms

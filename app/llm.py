@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -29,6 +30,7 @@ class MemoryLLM:
 
     def __init__(self, settings: Settings):
         self.settings = settings
+        self._slots = threading.BoundedSemaphore(value=8)
 
     @property
     def ready(self) -> bool:
@@ -65,11 +67,22 @@ class MemoryLLM:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(request, timeout=self.settings.openai_timeout_seconds) as response:
-                body = json.loads(response.read().decode("utf-8"))
+            with self._slots:
+                with urllib.request.urlopen(
+                    request,
+                    timeout=self.settings.openai_timeout_seconds,
+                ) as response:
+                    body = json.loads(response.read().decode("utf-8"))
             content = body["choices"][0]["message"]["content"]
             return json.loads(content)
-        except (urllib.error.URLError, TimeoutError, KeyError, ValueError, json.JSONDecodeError) as exc:
+        except (
+            urllib.error.URLError,
+            TimeoutError,
+            TypeError,
+            KeyError,
+            ValueError,
+            json.JSONDecodeError,
+        ) as exc:
             if self.settings.llm_mode == "required":
                 raise LLMUnavailable(f"gpt-4o-mini request failed: {exc}") from exc
             LOGGER.warning("Optional gpt-4o-mini request failed: %s", exc)
@@ -91,7 +104,9 @@ class MemoryLLM:
                 "Return JSON with an 'items' array. Each item must contain the supplied message "
                 "'index' and a 'terms' string array. Extract only names, entities, aliases, dates, "
                 "quantities, preferences, decisions, corrections, relationships, rules, and "
-                "distinctive phrases that appear in that specific message. Do not move a cue from "
+                "distinctive phrases that appear in that specific message. Add concise synonyms, "
+                "hypernyms, and spelling variants only when they are directly entailed and useful "
+                "for later retrieval. Do not move a cue from "
                 "one message to another, answer any question, infer new facts, or write a narrative. "
                 "Preserve original language where useful."
             ),
@@ -128,7 +143,8 @@ class MemoryLLM:
             system=(
                 "You analyze a memory-retrieval query without answering it. Return JSON with: "
                 "(1) a 'terms' string array containing entities, dates, aliases, likely paraphrases, "
-                "relations, and distinctive option phrases; (2) a 'facets' string array containing "
+                "spelling variants, relations, generic semantic categories, and distinctive option "
+                "phrases that could occur in supporting memories; (2) a 'facets' string array containing "
                 "the separate evidence needs for a multi-hop question; and (3) 'temporal_intent' as "
                 "one of none, point, earliest, latest, or sequence. Never answer the query, select "
                 "an option, infer a missing fact, or write a narrative."

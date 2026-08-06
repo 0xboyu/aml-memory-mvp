@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import sqlite3
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -13,12 +14,24 @@ from .text import make_search_text
 @dataclass(frozen=True)
 class MemoryRow:
     id: str
+    row_id: int
     content: str
     role: str
+    session_id: str
+    request_id: str
+    ordinal: int
     occurred_at: int | None
     created_at: str
     search_text: str
     fts_rank: float
+
+    def source_order(self) -> tuple[int, int, int, int]:
+        chunk_match = re.search(r"(?:^|[-_:])chunk[-_:]?(\d+)(?:$|[-_:])", self.request_id)
+        chunk_index = int(chunk_match.group(1)) if chunk_match else 1_000_000_000
+        timestamp = self.occurred_at if self.occurred_at is not None else 0
+        # Chunk/ordinal repairs ordering when concurrent Add calls carry a
+        # shared or missing timestamp; row_id remains the deterministic fallback.
+        return (timestamp, chunk_index, self.ordinal, self.row_id)
 
 
 class MemoryDatabase:
@@ -65,15 +78,24 @@ class MemoryDatabase:
                 CREATE INDEX IF NOT EXISTS idx_memories_user_time
                     ON memories(user_id, occurred_at, ordinal);
 
-                CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts USING fts5(
+                CREATE VIRTUAL TABLE IF NOT EXISTS memory_fts_v3 USING fts5(
                     id UNINDEXED,
                     user_id UNINDEXED,
                     content,
                     search_text,
-                    tokenize='unicode61 remove_diacritics 2'
+                    tokenize='porter unicode61 remove_diacritics 2'
                 );
                 """
             )
+            indexed = connection.execute("SELECT count(*) FROM memory_fts_v3").fetchone()[0]
+            stored = connection.execute("SELECT count(*) FROM memories").fetchone()[0]
+            if indexed == 0 and stored:
+                connection.execute(
+                    """
+                    INSERT INTO memory_fts_v3(id, user_id, content, search_text)
+                    SELECT id, user_id, content, search_text FROM memories
+                    """
+                )
 
     def add(self, request: AddRequest, annotations: list[str]) -> None:
         created_at = datetime.now(timezone.utc).isoformat()
@@ -120,7 +142,7 @@ class MemoryDatabase:
                     ),
                 )
                 connection.execute(
-                    "INSERT INTO memory_fts(id, user_id, content, search_text) VALUES (?, ?, ?, ?)",
+                    "INSERT INTO memory_fts_v3(id, user_id, content, search_text) VALUES (?, ?, ?, ?)",
                     (memory_id, request.user_id, message.content, search_text),
                 )
             connection.execute("COMMIT")
@@ -134,11 +156,12 @@ class MemoryDatabase:
         with self._connect() as connection:
             rows = connection.execute(
                 """
-                SELECT m.id, m.content, m.role, m.occurred_at, m.created_at,
-                       m.search_text, bm25(memory_fts, 0.0, 0.0, 1.0, 2.0) AS fts_rank
-                FROM memory_fts
-                JOIN memories AS m ON m.id = memory_fts.id
-                WHERE memory_fts MATCH ? AND memory_fts.user_id = ?
+                SELECT m.id, m.rowid AS row_id, m.content, m.role, m.session_id,
+                       m.request_id, m.ordinal, m.occurred_at, m.created_at,
+                       m.search_text, bm25(memory_fts_v3, 0.0, 0.0, 1.0, 2.0) AS fts_rank
+                FROM memory_fts_v3
+                JOIN memories AS m ON m.id = memory_fts_v3.id
+                WHERE memory_fts_v3 MATCH ? AND memory_fts_v3.user_id = ?
                 ORDER BY fts_rank ASC
                 LIMIT ?
                 """,
@@ -150,7 +173,8 @@ class MemoryDatabase:
         with self._connect() as connection:
             rows = connection.execute(
                 """
-                SELECT id, content, role, occurred_at, created_at, search_text, 1000.0 AS fts_rank
+                SELECT id, rowid AS row_id, content, role, session_id, request_id,
+                       ordinal, occurred_at, created_at, search_text, 1000.0 AS fts_rank
                 FROM memories
                 WHERE user_id = ?
                 ORDER BY COALESCE(occurred_at, 0) DESC, rowid DESC
@@ -159,3 +183,66 @@ class MemoryDatabase:
                 (user_id, limit),
             ).fetchall()
         return [MemoryRow(**dict(row)) for row in rows]
+
+    def neighbors(
+        self,
+        user_id: str,
+        seed_ids: list[str],
+        radius: int = 2,
+    ) -> list[tuple[MemoryRow, int, int]]:
+        """Return source turns around ranked seed rows without crossing a session."""
+        if not seed_ids or radius < 1:
+            return []
+        placeholders = ",".join("?" for _ in seed_ids)
+        with self._connect() as connection:
+            seed_rows = connection.execute(
+                f"""
+                SELECT id, session_id
+                FROM memories
+                WHERE user_id = ? AND id IN ({placeholders})
+                """,
+                (user_id, *seed_ids),
+            ).fetchall()
+            seed_sessions = {row["session_id"] for row in seed_rows}
+            if not seed_sessions:
+                return []
+            session_placeholders = ",".join("?" for _ in seed_sessions)
+            rows = connection.execute(
+                f"""
+                SELECT id, rowid AS row_id, content, role, session_id, request_id,
+                       ordinal, occurred_at, created_at, search_text, 1000.0 AS fts_rank
+                FROM memories
+                WHERE user_id = ? AND session_id IN ({session_placeholders})
+                ORDER BY session_id, COALESCE(occurred_at, 0), rowid
+                """,
+                (user_id, *sorted(seed_sessions)),
+            ).fetchall()
+
+        by_session: dict[str, list[MemoryRow]] = {}
+        for raw in rows:
+            row = MemoryRow(**dict(raw))
+            by_session.setdefault(row.session_id, []).append(row)
+        for session_rows in by_session.values():
+            session_rows.sort(key=MemoryRow.source_order)
+        positions = {
+            row.id: (session_id, index)
+            for session_id, session_rows in by_session.items()
+            for index, row in enumerate(session_rows)
+        }
+        output: dict[str, tuple[MemoryRow, int, int]] = {}
+        for seed_rank, seed_id in enumerate(seed_ids):
+            location = positions.get(seed_id)
+            if location is None:
+                continue
+            session_id, seed_position = location
+            session_rows = by_session[session_id]
+            start = max(0, seed_position - radius)
+            stop = min(len(session_rows), seed_position + radius + 1)
+            for position in range(start, stop):
+                distance = abs(position - seed_position)
+                row = session_rows[position]
+                previous = output.get(row.id)
+                candidate = (row, distance, seed_rank)
+                if previous is None or (distance, seed_rank) < (previous[1], previous[2]):
+                    output[row.id] = candidate
+        return list(output.values())
