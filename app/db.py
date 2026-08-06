@@ -75,7 +75,7 @@ class MemoryDatabase:
                 """
             )
 
-    def add(self, request: AddRequest, annotations: str) -> None:
+    def add(self, request: AddRequest, annotations: list[str]) -> None:
         created_at = datetime.now(timezone.utc).isoformat()
         connection = self._connect()
         try:
@@ -97,7 +97,8 @@ class MemoryDatabase:
             for ordinal, message in enumerate(request.messages):
                 digest = hashlib.sha256(f"{request.request_id}:{ordinal}".encode()).hexdigest()[:24]
                 memory_id = f"mem_{digest}"
-                search_text = make_search_text(message.content, annotations)
+                annotation = annotations[ordinal] if ordinal < len(annotations) else ""
+                search_text = make_search_text(message.content, annotation)
                 connection.execute(
                     """
                     INSERT INTO memories(
@@ -158,4 +159,3 @@ class MemoryDatabase:
                 (user_id, limit),
             ).fetchall()
         return [MemoryRow(**dict(row)) for row in rows]
-

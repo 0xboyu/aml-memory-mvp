@@ -7,6 +7,32 @@ import unicodedata
 WORD_RE = re.compile(r"[A-Za-z0-9_]+(?:[-'][A-Za-z0-9_]+)*")
 CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+")
 
+QUESTION_STOPWORDS = {
+    "a", "an", "and", "are", "as", "at", "be", "by", "did", "do", "does",
+    "for", "from", "had", "has", "have", "how", "i", "in", "is", "it", "me",
+    "my", "of", "on", "or", "that", "the", "their", "them", "they", "this", "to",
+    "was", "were", "what", "when", "where", "which", "who", "why", "with", "would",
+    "什么", "哪个", "哪些", "怎么", "如何", "是否", "我的", "他的", "她的", "他们",
+    "这个", "那个", "我们", "你们", "多少", "为何", "为什么",
+}
+
+LATEST_MARKERS = {
+    "latest", "last", "recent", "current", "currently", "now", "newest", "final",
+    "most recent", "up to date", "as of", "最近", "最新", "最后", "当前", "现在", "最终",
+}
+EARLIEST_MARKERS = {
+    "first", "earliest", "initial", "originally", "at first", "最早", "首先", "第一次", "起初", "原先",
+}
+SEQUENCE_MARKERS = {
+    "before", "after", "earlier", "later", "timeline", "sequence", "order", "previous",
+    "next", "subsequent", "之前", "之后", "此前", "后来", "时间线", "顺序", "先后",
+}
+UPDATE_MARKERS = {
+    "actually", "instead", "changed", "updated", "correction", "corrected", "no longer",
+    "rather than", "now", "currently", "其实", "改成", "改为", "更正", "更新", "不再", "现在",
+    "而不是", "后来",
+}
+
 
 def normalize_text(value: str) -> str:
     return unicodedata.normalize("NFKC", value).casefold().strip()
@@ -42,6 +68,13 @@ def lexical_terms(value: str, limit: int = 96) -> list[str]:
     return list(ordered)[:limit]
 
 
+def informative_terms(value: str, limit: int = 64) -> list[str]:
+    """Return query-bearing terms while dropping generic question scaffolding."""
+    terms = lexical_terms(value, limit=max(limit * 3, 96))
+    filtered = [term for term in terms if term not in QUESTION_STOPWORDS and len(term) > 1]
+    return (filtered or terms)[:limit]
+
+
 def make_search_text(content: str, annotations: str = "") -> str:
     terms = lexical_terms(f"{content}\n{annotations}")
     return " ".join(terms)
@@ -63,12 +96,31 @@ def coverage_score(query_terms: set[str], content: str) -> float:
     return len(query_terms & content_terms) / len(query_terms)
 
 
-def asks_for_temporal_evidence(query: str) -> bool:
-    normalized = normalize_text(query)
-    markers = {
-        "when", "before", "after", "first", "last", "latest", "recent",
-        "timeline", "date", "time", "earlier", "later", "previous",
-        "什么时候", "何时", "日期", "时间", "之前", "之后", "最早", "最后", "最近",
+def exact_anchor_score(query: str, content: str) -> float:
+    """Reward exact names, identifiers, quantities, and dates without guessing semantics."""
+    query_anchors = {
+        term for term in informative_terms(query, limit=64)
+        if any(character.isdigit() for character in term) or len(term) >= 5
     }
-    return any(marker in normalized for marker in markers)
+    if not query_anchors:
+        return 0.0
+    content_terms = set(lexical_terms(content, limit=512))
+    return len(query_anchors & content_terms) / len(query_anchors)
 
+
+def temporal_intent(query: str) -> str:
+    normalized = normalize_text(query)
+    if any(marker in normalized for marker in EARLIEST_MARKERS):
+        return "earliest"
+    if any(marker in normalized for marker in LATEST_MARKERS):
+        return "latest"
+    if any(marker in normalized for marker in SEQUENCE_MARKERS):
+        return "sequence"
+    if any(marker in normalized for marker in {"when", "date", "time", "什么时候", "何时", "日期", "时间"}):
+        return "point"
+    return "none"
+
+
+def contains_update_marker(content: str) -> bool:
+    normalized = normalize_text(content)
+    return any(marker in normalized for marker in UPDATE_MARKERS)

@@ -20,6 +20,8 @@ class LLMUnavailable(RuntimeError):
 @dataclass(frozen=True)
 class QueryAnalysis:
     terms: list[str]
+    facets: list[str]
+    temporal_intent: str
 
 
 class MemoryLLM:
@@ -35,7 +37,7 @@ class MemoryLLM:
     def _enabled(self) -> bool:
         return self.settings.llm_mode != "off"
 
-    def _complete_json(self, system: str, user: str) -> dict:
+    def _complete_json(self, system: str, user: str, max_tokens: int = 256) -> dict:
         if not self._enabled():
             return {}
         if not self.settings.openai_api_key:
@@ -46,6 +48,7 @@ class MemoryLLM:
         payload = {
             "model": self.settings.openai_model,
             "temperature": 0,
+            "max_tokens": max_tokens,
             "response_format": {"type": "json_object"},
             "messages": [
                 {"role": "system", "content": system},
@@ -72,7 +75,7 @@ class MemoryLLM:
             LOGGER.warning("Optional gpt-4o-mini request failed: %s", exc)
             return {}
 
-    def annotate_messages(self, messages: list[MemoryMessage]) -> str:
+    def annotate_messages(self, messages: list[MemoryMessage]) -> list[str]:
         transcript = [
             {
                 "index": index,
@@ -85,28 +88,60 @@ class MemoryLLM:
         result = self._complete_json(
             system=(
                 "You create retrieval index cues for an agent memory system. "
-                "Return JSON with a 'terms' string array. Extract only names, entities, dates, "
-                "preferences, decisions, corrections, relationships, rules, and distinctive phrases "
-                "that appear in the supplied messages. Do not answer any question, infer new facts, "
-                "or write a narrative summary. Preserve original language where useful."
+                "Return JSON with an 'items' array. Each item must contain the supplied message "
+                "'index' and a 'terms' string array. Extract only names, entities, aliases, dates, "
+                "quantities, preferences, decisions, corrections, relationships, rules, and "
+                "distinctive phrases that appear in that specific message. Do not move a cue from "
+                "one message to another, answer any question, infer new facts, or write a narrative. "
+                "Preserve original language where useful."
             ),
             user=json.dumps({"messages": transcript}, ensure_ascii=False),
+            max_tokens=min(1024, max(256, len(messages) * 64)),
         )
-        terms = result.get("terms", []) if isinstance(result, dict) else []
-        return " ".join(str(term) for term in terms if isinstance(term, (str, int, float)))
+        annotations = [""] * len(messages)
+        items = result.get("items", []) if isinstance(result, dict) else []
+        if isinstance(items, list):
+            for item in items:
+                if not isinstance(item, dict) or not isinstance(item.get("index"), int):
+                    continue
+                index = item["index"]
+                if not 0 <= index < len(annotations):
+                    continue
+                terms = item.get("terms", [])
+                if isinstance(terms, list):
+                    annotations[index] = " ".join(
+                        str(term) for term in terms if isinstance(term, (str, int, float))
+                    )
+
+        # Backward-compatible fallback for a valid but coarser JSON response.
+        if not any(annotations) and isinstance(result, dict):
+            terms = result.get("terms", [])
+            if isinstance(terms, list):
+                shared = " ".join(
+                    str(term) for term in terms if isinstance(term, (str, int, float))
+                )
+                annotations = [shared] * len(messages)
+        return annotations
 
     def analyze_query(self, query: str, options: list[str] | None) -> QueryAnalysis:
         result = self._complete_json(
             system=(
-                "You analyze a memory-retrieval query. Return JSON with a 'terms' string array "
-                "containing entities, dates, aliases, likely paraphrases, relation cues, and temporal "
-                "cues useful for finding source evidence. Never answer the query, select an option, "
-                "or invent facts."
+                "You analyze a memory-retrieval query without answering it. Return JSON with: "
+                "(1) a 'terms' string array containing entities, dates, aliases, likely paraphrases, "
+                "relations, and distinctive option phrases; (2) a 'facets' string array containing "
+                "the separate evidence needs for a multi-hop question; and (3) 'temporal_intent' as "
+                "one of none, point, earliest, latest, or sequence. Never answer the query, select "
+                "an option, infer a missing fact, or write a narrative."
             ),
             user=json.dumps({"query": query, "options": options}, ensure_ascii=False),
         )
         terms = result.get("terms", []) if isinstance(result, dict) else []
+        facets = result.get("facets", []) if isinstance(result, dict) else []
+        intent = result.get("temporal_intent", "none") if isinstance(result, dict) else "none"
+        if intent not in {"none", "point", "earliest", "latest", "sequence"}:
+            intent = "none"
         return QueryAnalysis(
-            terms=[str(term) for term in terms if isinstance(term, (str, int, float))]
+            terms=[str(term) for term in terms if isinstance(term, (str, int, float))][:48],
+            facets=[str(facet) for facet in facets if isinstance(facet, (str, int, float))][:12],
+            temporal_intent=str(intent),
         )
-
