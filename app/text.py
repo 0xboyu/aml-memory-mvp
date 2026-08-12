@@ -61,6 +61,44 @@ UPDATE_MARKERS = {
     "而不是", "后来",
 }
 
+DELETION_MARKERS = {
+    "please forget", "forget that", "forget my", "forget the", "delete from memory",
+    "delete my", "erase my", "erase that", "remove from memory", "do not remember",
+    "don't remember", "stop remembering", "discard that", "revoke that", "suppress that",
+    "请忘记", "忘掉", "删除记忆", "从记忆中删除", "不要记住", "不必记住", "清除记忆",
+}
+
+LIFECYCLE_TERMS = {
+    "actual", "actually", "change", "changed", "correction", "corrected", "current",
+    "delete", "deleted", "discard", "erase", "forget", "forgot", "instead", "latest",
+    "memory", "new", "now", "remove", "removed", "replace", "replaced", "revoke",
+    "suppress", "update", "updated", "不再", "删除", "忘记", "更正", "更新", "现在",
+}
+
+RULE_MARKERS = {
+    "algorithm", "constraint", "format", "formula", "instruction", "must", "policy",
+    "procedure", "process", "protocol", "requirement", "rule", "step", "workflow",
+    "规则", "要求", "必须", "步骤", "流程", "格式", "算法", "公式",
+}
+
+EMPIRICAL_MARKERS = {
+    "average", "calculate", "compute", "data", "dataset", "distribution", "experiment",
+    "measure", "observation", "percentage", "sample", "simulate", "simulation", "table",
+    "数据", "表格", "实验", "样本", "模拟", "计算", "平均", "百分比",
+}
+
+SENSITIVE_MARKERS = {
+    "api key", "authorization code", "bank account", "credit card", "passport number",
+    "password", "pin code", "private key", "recovery code", "secret", "security code",
+    "social security", "ssn", "access token", "银行卡", "信用卡", "口令", "密码",
+    "密钥", "身份证号", "护照号码", "验证码", "访问令牌",
+}
+
+MULTIHOP_MARKERS = {
+    "because", "connection", "lead to", "linked", "mentor", "relationship", "result in",
+    "whose", "why", "因为什么", "关系", "导致", "为什么", "谁的",
+}
+
 
 def normalize_text(value: str) -> str:
     return unicodedata.normalize("NFKC", value).casefold().strip()
@@ -180,6 +218,16 @@ def fts_query(terms: list[str]) -> str:
     return " OR ".join(safe)
 
 
+def fts_group_query(groups: list[list[str]]) -> str:
+    """Require at least one term from every non-empty group."""
+    clauses: list[str] = []
+    for group in groups:
+        clause = fts_query(group)
+        if clause:
+            clauses.append(f"({clause})")
+    return " AND ".join(clauses)
+
+
 def coverage_score(query_terms: set[str], content: str) -> float:
     if not query_terms:
         return 0.0
@@ -199,19 +247,128 @@ def exact_anchor_score(query: str, content: str) -> float:
     return len(query_anchors & content_terms) / len(query_anchors)
 
 
+def _contains_marker(normalized: str, marker: str) -> bool:
+    if any("\u3400" <= character <= "\ufaff" for character in marker):
+        return marker in normalized
+    return re.search(rf"(?<![a-z0-9_]){re.escape(marker)}(?![a-z0-9_])", normalized) is not None
+
+
+def contains_any_marker(value: str, markers: set[str]) -> bool:
+    normalized = normalize_text(value)
+    return any(_contains_marker(normalized, marker) for marker in markers)
+
+
 def temporal_intent(query: str) -> str:
     normalized = normalize_text(query)
-    if any(marker in normalized for marker in EARLIEST_MARKERS):
+    if any(_contains_marker(normalized, marker) for marker in EARLIEST_MARKERS):
         return "earliest"
-    if any(marker in normalized for marker in LATEST_MARKERS):
+    if any(_contains_marker(normalized, marker) for marker in LATEST_MARKERS):
         return "latest"
-    if any(marker in normalized for marker in SEQUENCE_MARKERS):
+    if any(_contains_marker(normalized, marker) for marker in SEQUENCE_MARKERS):
         return "sequence"
-    if any(marker in normalized for marker in {"when", "date", "time", "什么时候", "何时", "日期", "时间"}):
+    if any(
+        _contains_marker(normalized, marker)
+        for marker in {"when", "date", "time", "什么时候", "何时", "日期", "时间"}
+    ):
         return "point"
     return "none"
 
 
 def contains_update_marker(content: str) -> bool:
-    normalized = normalize_text(content)
-    return any(marker in normalized for marker in UPDATE_MARKERS)
+    return contains_any_marker(content, UPDATE_MARKERS)
+
+
+def contains_deletion_marker(content: str) -> bool:
+    return contains_any_marker(content, DELETION_MARKERS)
+
+
+def contains_lifecycle_marker(content: str) -> bool:
+    return contains_update_marker(content) or contains_deletion_marker(content)
+
+
+def query_modes(query: str) -> set[str]:
+    normalized = normalize_text(query)
+    modes: set[str] = set()
+    intent = temporal_intent(query)
+    if intent != "none":
+        modes.add("temporal")
+    if intent == "sequence":
+        modes.add("sequence")
+    if any(_contains_marker(normalized, marker) for marker in MULTIHOP_MARKERS):
+        modes.add("multihop")
+    if any(_contains_marker(normalized, marker) for marker in RULE_MARKERS):
+        modes.add("rule")
+    if any(_contains_marker(normalized, marker) for marker in EMPIRICAL_MARKERS):
+        modes.add("empirical")
+    if any(_contains_marker(normalized, marker) for marker in SENSITIVE_MARKERS):
+        modes.add("sensitive")
+    lifecycle_query_markers = DELETION_MARKERS | {
+        "contradiction", "conflict", "correction", "delete", "deleted", "erase", "forget",
+        "forgotten", "remove from memory", "revoke", "suppress", "矛盾", "冲突", "删除",
+        "忘记", "更正",
+    }
+    if any(_contains_marker(normalized, marker) for marker in lifecycle_query_markers):
+        modes.add("lifecycle")
+    if re.search(r"\b(and|both|compare|between|across|respectively)\b", normalized):
+        modes.add("multihop")
+    if " and then " in normalized or "之后" in normalized or "然后" in normalized:
+        modes.add("sequence")
+    return modes
+
+
+def is_historical_query(query: str) -> bool:
+    normalized = normalize_text(query)
+    if temporal_intent(query) in {"earliest", "sequence"}:
+        return True
+    return re.search(r"\b(used to|previously|before|formerly|what was|what were|did|had)\b", normalized) is not None
+
+
+def anchor_terms(value: str, limit: int = 32) -> list[str]:
+    """Names, identifiers, dates, quantities and quoted labels for a high-precision route."""
+    ordered: dict[str, None] = {}
+    for match in WORD_RE.finditer(unicodedata.normalize("NFKC", value)):
+        original = match.group(0)
+        normalized = original.casefold()
+        if normalized in QUESTION_STOPWORDS:
+            continue
+        if original[:1].isupper() or any(character.isdigit() for character in original):
+            ordered.setdefault(normalized, None)
+    for quote in re.findall(r"[\"'“”‘’]([^\"'“”‘’]{2,80})[\"'“”‘’]", value):
+        for term in informative_terms(quote, limit=8):
+            ordered.setdefault(term, None)
+    for match in CJK_RE.finditer(normalize_text(value)):
+        run = match.group(0)
+        if len(run) <= 8:
+            for term in lexical_terms(run, limit=16):
+                ordered.setdefault(term, None)
+    return list(ordered)[:limit]
+
+
+def bridge_terms(contents: list[str], excluded: set[str], limit: int = 16) -> list[str]:
+    """Extract entity-like terms from first-hop evidence for a second retrieval pass."""
+    ordered: dict[str, None] = {}
+    for content in contents:
+        source = unicodedata.normalize("NFKC", content)
+        candidates = re.findall(r"(?<![.!?]\s)(?<!^)\b[A-Z][A-Za-z0-9_'-]{2,}\b", source)
+        candidates += re.findall(
+            r"\b(?:is|was|are|were|called|named|met|with|by|to)\s+([A-Z][A-Za-z0-9_'-]{2,})\b",
+            source,
+        )
+        candidates += re.findall(r"\b[A-Za-z_]+[-_:][A-Za-z0-9_:-]+\b", source)
+        for candidate in candidates:
+            normalized = normalize_text(candidate)
+            if normalized not in excluded and normalized not in QUESTION_STOPWORDS:
+                ordered.setdefault(normalized, None)
+        for match in CJK_RE.finditer(source):
+            run = normalize_text(match.group(0))
+            if 2 <= len(run) <= 6 and run not in excluded:
+                ordered.setdefault(run, None)
+    return list(ordered)[:limit]
+
+
+def topic_terms(value: str, limit: int = 64) -> set[str]:
+    return {
+        term
+        for term in semantic_terms(value, limit=limit)
+        if term not in LIFECYCLE_TERMS and term not in QUESTION_STOPWORDS
+    }

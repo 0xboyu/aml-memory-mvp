@@ -23,6 +23,9 @@ class QueryAnalysis:
     terms: list[str]
     facets: list[str]
     temporal_intent: str
+    modes: tuple[str, ...] = ()
+    sensitive: bool = False
+    context_span: str = "adaptive"
 
 
 class MemoryLLM:
@@ -103,7 +106,8 @@ class MemoryLLM:
                 "You create retrieval index cues for an agent memory system. "
                 "Return JSON with an 'items' array. Each item must contain the supplied message "
                 "'index' and a 'terms' string array. Extract only names, entities, aliases, dates, "
-                "quantities, preferences, decisions, corrections, relationships, rules, and "
+                "quantities, preferences, decisions, corrections, deletions, negations, relationships, "
+                "causal links, ordered steps, rules, constraints, and "
                 "distinctive phrases that appear in that specific message. Add concise synonyms, "
                 "hypernyms, and spelling variants only when they are directly entailed and useful "
                 "for later retrieval. Do not move a cue from "
@@ -122,11 +126,18 @@ class MemoryLLM:
                 index = item["index"]
                 if not 0 <= index < len(annotations):
                     continue
-                terms = item.get("terms", [])
-                if isinstance(terms, list):
-                    annotations[index] = " ".join(
-                        str(term) for term in terms if isinstance(term, (str, int, float))
-                    )
+                values: list[str] = []
+                for key in (
+                    "terms", "entities", "relations", "times", "rules", "lifecycle", "negations"
+                ):
+                    terms = item.get(key, [])
+                    if isinstance(terms, list):
+                        values.extend(
+                            str(term) for term in terms if isinstance(term, (str, int, float))
+                        )
+                    elif isinstance(terms, (str, int, float)):
+                        values.append(str(terms))
+                annotations[index] = " ".join(values)
 
         # Backward-compatible fallback for a valid but coarser JSON response.
         if not any(annotations) and isinstance(result, dict):
@@ -146,18 +157,35 @@ class MemoryLLM:
                 "spelling variants, relations, generic semantic categories, and distinctive option "
                 "phrases that could occur in supporting memories; (2) a 'facets' string array containing "
                 "the separate evidence needs for a multi-hop question; and (3) 'temporal_intent' as "
-                "one of none, point, earliest, latest, or sequence. Never answer the query, select "
+                "one of none, point, earliest, latest, or sequence; (4) a 'modes' string array chosen "
+                "from fact, multihop, temporal, sequence, current_state, lifecycle, rule, workflow, "
+                "empirical, privacy, or unknown; (5) a 'sensitive' boolean; and (6) 'context_span' as "
+                "narrow, adaptive, or broad. Decompose requirements, but never answer the query, select "
                 "an option, infer a missing fact, or write a narrative."
             ),
             user=json.dumps({"query": query, "options": options}, ensure_ascii=False),
         )
         terms = result.get("terms", []) if isinstance(result, dict) else []
         facets = result.get("facets", []) if isinstance(result, dict) else []
+        modes = result.get("modes", []) if isinstance(result, dict) else []
         intent = result.get("temporal_intent", "none") if isinstance(result, dict) else "none"
+        context_span = result.get("context_span", "adaptive") if isinstance(result, dict) else "adaptive"
         if intent not in {"none", "point", "earliest", "latest", "sequence"}:
             intent = "none"
+        if context_span not in {"narrow", "adaptive", "broad"}:
+            context_span = "adaptive"
+        allowed_modes = {
+            "fact", "multihop", "temporal", "sequence", "current_state", "lifecycle",
+            "rule", "workflow", "empirical", "privacy", "unknown",
+        }
         return QueryAnalysis(
             terms=[str(term) for term in terms if isinstance(term, (str, int, float))][:48],
             facets=[str(facet) for facet in facets if isinstance(facet, (str, int, float))][:12],
             temporal_intent=str(intent),
+            modes=tuple(
+                str(mode) for mode in modes
+                if isinstance(mode, str) and str(mode) in allowed_modes
+            )[:12],
+            sensitive=bool(result.get("sensitive", False)) if isinstance(result, dict) else False,
+            context_span=str(context_span),
         )

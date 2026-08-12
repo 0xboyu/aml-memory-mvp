@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 — hybrid lifecycle-aware candidate
+
+- Added local CPU BGE-small embeddings persisted in SQLite, with a failure-safe lexical fallback.
+- Added core, exact-anchor, semantic, facet, option, lifecycle, and dense retrieval routes fused by weighted reciprocal rank.
+- Added first-hop entity extraction and a bounded bridge pass for compositional evidence recovery.
+- Added stronger latest/earliest direction, session support, rule/workflow signals, and facet-aware evidence-set reranking.
+- Added deletion-aware current-state suppression while preserving history for governance questions.
+- Replaced overlapping per-hit windows with source-ordered, non-duplicating adaptive evidence blocks.
+- Baked the 67 MB ONNX embedding model into Docker so evaluation does not need a first-request download.
+- Expanded regression tests for dense paraphrases, bridge retrieval, deletion, safe marker matching, and merged blocks.
+- Extended public retrieval harnesses with explicit dense-mode controls for reproducible A/B checks.
+
 ## 0.3.0 — final competition candidate
 
 - Added Porter-stemmed FTS, bounded typo fragments, phrase tokens, and general concept expansion.

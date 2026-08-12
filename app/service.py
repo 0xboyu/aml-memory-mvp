@@ -1,23 +1,56 @@
 from __future__ import annotations
 
 import math
+import threading
+from collections import defaultdict
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from .config import Settings
 from .db import MemoryDatabase, MemoryRow
-from .llm import MemoryLLM
+from .embeddings import DenseEmbedder
+from .llm import MemoryLLM, QueryAnalysis
 from .schemas import AddRequest, SearchItem, SearchRequest
 from .text import (
+    EMPIRICAL_MARKERS,
+    LIFECYCLE_TERMS,
+    RULE_MARKERS,
+    anchor_terms,
+    bridge_terms,
+    contains_any_marker,
+    contains_deletion_marker,
     contains_update_marker,
     coverage_score,
-    exact_anchor_score,
+    fts_group_query,
     fts_query,
     informative_terms,
+    is_historical_query,
     normalize_text,
+    query_modes,
     retrieval_terms,
     semantic_terms,
     temporal_intent,
+    topic_terms,
 )
+
+
+@dataclass
+class CandidateState:
+    row: MemoryRow
+    rrf_score: float = 0.0
+    channels: set[str] = field(default_factory=set)
+    channel_ranks: dict[str, int] = field(default_factory=dict)
+    dense_similarity: float | None = None
+
+
+@dataclass
+class EvidenceInterval:
+    session_id: str
+    start: int
+    stop: int
+    seed_rank: int
+    score: float
+    anchor: MemoryRow
 
 
 class MemoryService:
@@ -25,190 +58,647 @@ class MemoryService:
         self.settings = settings
         self.database = MemoryDatabase(settings.database_path)
         self.llm = MemoryLLM(settings)
+        self.dense = DenseEmbedder(settings)
+        self._dense_cache: dict[str, tuple[list[MemoryRow], object]] = {}
+        self._dense_cache_lock = threading.RLock()
 
     def initialize(self) -> None:
         self.database.initialize()
 
     def add(self, request: AddRequest) -> None:
+        existing_scope = self.database.request_scope(request.request_id)
+        if existing_scope is not None:
+            if existing_scope != (request.user_id, request.session_id):
+                raise ValueError("request_id was already used with a different scope")
+            return
         annotations = self.llm.annotate_messages(request.messages)
-        self.database.add(request, annotations)
+        embedding_texts: list[str] = []
+        for index, message in enumerate(request.messages):
+            lines: list[str] = []
+            start = max(0, index - 1)
+            stop = min(len(request.messages), index + 2)
+            for neighbor_index in range(start, stop):
+                neighbor = request.messages[neighbor_index]
+                marker = "current" if neighbor_index == index else "context"
+                lines.append(f"[{marker} {neighbor.role}] {neighbor.content}")
+            if index < len(annotations) and annotations[index]:
+                lines.append(f"[index cues] {annotations[index]}")
+            embedding_texts.append("\n".join(lines)[:16_000])
+        vectors = self.dense.encode_documents(embedding_texts)
+        if len(vectors) != len(request.messages):
+            vectors = []
+        self.database.add(request, annotations, vectors)
+        with self._dense_cache_lock:
+            self._dense_cache.pop(request.user_id, None)
 
-    def search(self, request: SearchRequest) -> list[SearchItem]:
-        analysis = self.llm.analyze_query(request.query, request.options)
-        combined = request.query
-        if request.options:
-            combined += " " + " ".join(request.options)
-        if analysis.terms:
-            combined += " " + " ".join(analysis.terms)
-        if analysis.facets:
-            combined += " " + " ".join(analysis.facets)
-        combined += " " + " ".join(semantic_terms(request.query, limit=96))
-        terms = retrieval_terms(combined, limit=160)
-        query = fts_query(terms)
+    def _add_channel(
+        self,
+        states: dict[str, CandidateState],
+        name: str,
+        rows: list[MemoryRow],
+        weight: float,
+    ) -> None:
+        for rank, row in enumerate(rows):
+            state = states.setdefault(row.id, CandidateState(row=row))
+            state.rrf_score += weight / (self.settings.rrf_k + rank + 1)
+            state.channels.add(name)
+            state.channel_ranks[name] = min(rank, state.channel_ranks.get(name, rank))
 
-        candidates: list[MemoryRow] = []
-        neighbor_boost: dict[str, float] = {}
-        if query:
-            try:
-                candidates = self.database.search(
-                    request.user_id,
-                    query,
-                    self.settings.candidate_limit,
+    def _search_fts(
+        self,
+        states: dict[str, CandidateState],
+        user_id: str,
+        name: str,
+        query: str,
+        weight: float,
+        limit: int,
+    ) -> None:
+        if not query:
+            return
+        try:
+            rows = self.database.search(user_id, query, limit)
+        except Exception:
+            return
+        self._add_channel(states, name, rows, weight)
+
+    def _dense_hits(self, user_id: str, query: str) -> list[tuple[MemoryRow, float]]:
+        query_vector = self.dense.encode_query(query)
+        if query_vector is None:
+            return []
+        with self._dense_cache_lock:
+            cached = self._dense_cache.get(user_id)
+            if cached is None:
+                import numpy as np
+
+                vector_rows = self.database.vectors_for_user(user_id, self.settings.dense_model)
+                if not vector_rows:
+                    return []
+                dimension = vector_rows[0].dimension
+                compatible = [row for row in vector_rows if row.dimension == dimension]
+                if dimension != int(query_vector.shape[0]) or not compatible:
+                    return []
+                memories = [row.memory for row in compatible]
+                matrix = np.stack(
+                    [np.frombuffer(row.embedding, dtype=np.float32, count=dimension) for row in compatible]
                 )
-            except Exception:
-                candidates = []
-        # Conversation questions frequently match the setup turn while the
-        # answer lives in the immediately adjacent reply. Expand around the
-        # strongest lexical seeds before adding broad fallback candidates.
-        if candidates:
-            seed_ids = [row.id for row in candidates[:32]]
-            seen = {row.id for row in candidates}
-            for row, distance, seed_rank in self.database.neighbors(
+                cached = (memories, matrix)
+                self._dense_cache[user_id] = cached
+            memories, matrix = cached
+
+        import numpy as np
+
+        scores = matrix @ query_vector
+        limit = min(self.settings.dense_candidate_limit, len(memories))
+        if limit <= 0:
+            return []
+        if limit == len(memories):
+            positions = np.argsort(-scores)
+        else:
+            positions = np.argpartition(-scores, limit - 1)[:limit]
+            positions = positions[np.argsort(-scores[positions])]
+        return [(memories[int(position)], float(scores[int(position)])) for position in positions]
+
+    @staticmethod
+    def _candidate_terms(row: MemoryRow) -> set[str]:
+        return set(informative_terms(f"{row.content} {row.search_text}", limit=512))
+
+    def _suppressed_by_deletion(
+        self,
+        states: list[CandidateState],
+        query: str,
+        modes: set[str],
+    ) -> set[str]:
+        if "lifecycle" in modes or is_historical_query(query):
+            return set()
+        query_topics = topic_terms(query)
+        if not query_topics:
+            return set()
+        deletions = [state for state in states if contains_deletion_marker(state.row.content)]
+        suppressed: set[str] = set()
+        for deletion in deletions:
+            deletion_topics = topic_terms(deletion.row.content)
+            if not (query_topics & deletion_topics):
+                continue
+            for state in states:
+                row = state.row
+                if row.id == deletion.row.id or contains_deletion_marker(row.content):
+                    continue
+                if deletion.row.occurred_at is not None and row.occurred_at is not None:
+                    older = row.occurred_at < deletion.row.occurred_at
+                else:
+                    older = row.row_id < deletion.row.row_id
+                if not older:
+                    continue
+                shared = deletion_topics & topic_terms(row.content)
+                if shared and (shared & query_topics or len(shared) >= 2):
+                    suppressed.add(row.id)
+        return suppressed
+
+    def _collect_candidates(
+        self,
+        request: SearchRequest,
+        analysis: QueryAnalysis,
+    ) -> tuple[list[CandidateState], set[str], set[str], str, set[str], set[str]]:
+        states: dict[str, CandidateState] = {}
+        query_terms = set(informative_terms(request.query, limit=64))
+        core_terms = retrieval_terms(request.query, limit=128)
+        core_query = fts_query(core_terms)
+        self._search_fts(
+            states,
+            request.user_id,
+            "core",
+            core_query,
+            1.45,
+            self.settings.candidate_limit,
+        )
+
+        anchors = anchor_terms(request.query, limit=32)
+        self._search_fts(
+            states,
+            request.user_id,
+            "anchor",
+            fts_query(anchors),
+            1.15,
+            min(160, self.settings.candidate_limit),
+        )
+
+        expansion_values = analysis.terms + semantic_terms(request.query, limit=96)
+        expansion_terms = set(informative_terms(" ".join(expansion_values), limit=128)) - query_terms
+        if expansion_terms:
+            self._search_fts(
+                states,
                 request.user_id,
-                seed_ids,
-                radius=2,
-            ):
-                if distance:
-                    proximity = 0.20 / distance
-                    rank_discount = 1.0 / (1.0 + 0.08 * seed_rank)
-                    neighbor_boost[row.id] = max(
-                        neighbor_boost.get(row.id, 0.0),
-                        proximity * rank_discount,
-                    )
-                if row.id not in seen:
-                    candidates.append(row)
-                    seen.add(row.id)
-        query_terms = set(informative_terms(request.query, limit=48))
-        semantic_expansion = semantic_terms(request.query, limit=96)
+                "semantic",
+                fts_query(sorted(expansion_terms)),
+                0.62,
+                min(180, self.settings.candidate_limit),
+            )
+
+        for index, facet in enumerate(analysis.facets[:8]):
+            facet_query = fts_query(retrieval_terms(f"{facet} {' '.join(anchors)}", limit=80))
+            self._search_fts(
+                states,
+                request.user_id,
+                f"facet:{index}",
+                facet_query,
+                0.88,
+                min(140, self.settings.candidate_limit),
+            )
+
+        option_text = " ".join(request.options or [])
+        option_terms = set(informative_terms(option_text, limit=64))
+        if option_terms:
+            option_query = fts_group_query(
+                [retrieval_terms(request.query, limit=64), retrieval_terms(option_text, limit=64)]
+            )
+            self._search_fts(
+                states,
+                request.user_id,
+                "options",
+                option_query,
+                0.70,
+                min(180, self.settings.candidate_limit),
+            )
+
+        modes = query_modes(request.query) | set(analysis.modes)
+        if analysis.sensitive:
+            modes.add("sensitive")
+        deterministic_intent = temporal_intent(request.query)
+        if deterministic_intent in {"latest", "earliest", "sequence"}:
+            intent = deterministic_intent
+        elif analysis.temporal_intent != "none":
+            intent = analysis.temporal_intent
+        else:
+            intent = deterministic_intent
+
+        if intent != "earliest" and not is_historical_query(request.query):
+            lifecycle_query = fts_group_query(
+                [
+                    list(query_terms or set(core_terms[:24])),
+                    sorted(LIFECYCLE_TERMS),
+                ]
+            )
+            self._search_fts(
+                states,
+                request.user_id,
+                "lifecycle",
+                lifecycle_query,
+                1.05,
+                min(120, self.settings.candidate_limit),
+            )
+
+        first_hop = sorted(states.values(), key=lambda state: state.rrf_score, reverse=True)[:12]
+        bridges = set(
+            bridge_terms(
+                [state.row.content for state in first_hop],
+                excluded=query_terms | expansion_terms,
+                limit=16,
+            )
+        )
+        if bridges:
+            relation_terms = semantic_terms(request.query, limit=64)
+            bridge_precise = fts_group_query([sorted(bridges), relation_terms])
+            self._search_fts(
+                states,
+                request.user_id,
+                "bridge:precise",
+                bridge_precise,
+                1.00,
+                min(140, self.settings.candidate_limit),
+            )
+            self._search_fts(
+                states,
+                request.user_id,
+                "bridge:broad",
+                fts_query(sorted(bridges)),
+                0.48,
+                min(100, self.settings.candidate_limit),
+            )
+
+        dense_query = request.query
+        if request.options:
+            dense_query += "\nOptions: " + " | ".join(request.options)
+        dense_hits = self._dense_hits(request.user_id, dense_query)
+        for rank, (row, similarity) in enumerate(dense_hits):
+            state = states.setdefault(row.id, CandidateState(row=row))
+            state.rrf_score += 1.10 / (self.settings.rrf_k + rank + 1)
+            state.channels.add("dense")
+            state.channel_ranks["dense"] = rank
+            state.dense_similarity = similarity
+
+        filtered: list[CandidateState] = []
+        for state in states.values():
+            lexical_coverage = coverage_score(query_terms, f"{state.row.content} {state.row.search_text}")
+            direct = bool(
+                state.channels & {"core", "anchor", "options", "lifecycle"}
+                or any(channel.startswith("facet:") for channel in state.channels)
+            )
+            bridged = any(channel.startswith("bridge:") for channel in state.channels)
+            dense_relevant = (
+                state.dense_similarity is not None
+                and state.dense_similarity >= self.settings.dense_min_similarity
+            )
+            if direct or lexical_coverage > 0 or (bridged and bridges & self._candidate_terms(state.row)):
+                filtered.append(state)
+            elif dense_relevant:
+                filtered.append(state)
+
+        suppressed = self._suppressed_by_deletion(filtered, request.query, modes)
+        filtered = [state for state in filtered if state.row.id not in suppressed]
+        return (
+            filtered,
+            query_terms,
+            option_terms,
+            intent,
+            modes | ({"bridge"} if bridges else set()),
+            suppressed,
+        )
+
+    def _score_candidates(
+        self,
+        states: list[CandidateState],
+        request: SearchRequest,
+        analysis: QueryAnalysis,
+        query_terms: set[str],
+        option_terms: set[str],
+        intent: str,
+        modes: set[str],
+    ) -> tuple[list[tuple[float, MemoryRow]], dict[str, set[str]]]:
+        if not states:
+            return [], {}
+        maximum_rrf = max(state.rrf_score for state in states) or 1.0
+        timestamps = [state.row.occurred_at for state in states if state.row.occurred_at is not None]
+        minimum_time = min(timestamps) if timestamps else 0
+        maximum_time = max(timestamps) if timestamps else 0
+
+        session_totals: dict[str, float] = defaultdict(float)
+        by_session: dict[str, list[float]] = defaultdict(list)
+        for state in states:
+            by_session[state.row.session_id].append(state.rrf_score)
+        for session_id, scores in by_session.items():
+            session_totals[session_id] = sum(sorted(scores, reverse=True)[:4])
+        maximum_session = max(session_totals.values()) or 1.0
+
         expansion_terms = set(
             informative_terms(
-                " ".join(analysis.terms + analysis.facets + semantic_expansion),
-                limit=96,
+                " ".join(analysis.terms + analysis.facets + semantic_terms(request.query, limit=96)),
+                limit=160,
             )
         ) - query_terms
-        option_text = " ".join(request.options or [])
-        option_terms = set(informative_terms(option_text, limit=48))
-        intent = analysis.temporal_intent
-        if intent == "none":
-            intent = temporal_intent(request.query)
-        timestamps = [row.occurred_at for row in candidates if row.occurred_at is not None]
-        minimum = min(timestamps) if timestamps else 0
-        maximum = max(timestamps) if timestamps else 0
+        facet_term_sets = [
+            set(informative_terms(facet, limit=48)) for facet in analysis.facets if facet.strip()
+        ]
+        anchor_targets = {
+            term
+            for term in informative_terms(
+                f"{request.query} {' '.join(request.options or [])}", limit=96
+            )
+            if any(character.isdigit() for character in term) or len(term) >= 5
+        }
+        normalized_query = normalize_text(request.query)
+        historical = is_historical_query(request.query)
+        current_state = intent == "latest" or "current_state" in modes or (
+            not historical
+            and temporal_intent(request.query) == "none"
+            and any(token in query_terms for token in {"current", "favorite", "prefer", "live", "job", "plan"})
+        )
 
         scored: list[tuple[float, MemoryRow]] = []
         row_terms: dict[str, set[str]] = {}
-        normalized_query = normalize_text(request.query)
-        for rank, row in enumerate(candidates):
-            rank_score = 1.0 / (1.0 + rank)
-            searchable = f"{row.content} {row.search_text}"
-            row_terms[row.id] = set(informative_terms(searchable, limit=512))
-            coverage = coverage_score(query_terms, searchable)
-            expansion_coverage = coverage_score(expansion_terms, searchable)
-            option_coverage = coverage_score(option_terms, searchable)
-            anchor = exact_anchor_score(f"{request.query} {option_text}", row.content)
-            phrase = 0.10 if normalized_query and normalized_query in normalize_text(row.content) else 0.0
-            time_score = 0.0
+        for state in states:
+            row = state.row
+            terms_for_row = self._candidate_terms(row)
+            row_terms[row.id] = terms_for_row
+            rrf = state.rrf_score / maximum_rrf
+            coverage = len(query_terms & terms_for_row) / max(1, len(query_terms))
+            expansion_coverage = len(expansion_terms & terms_for_row) / max(1, len(expansion_terms))
+            option_coverage = len(option_terms & terms_for_row) / max(1, len(option_terms))
+            anchor = len(anchor_targets & terms_for_row) / max(1, len(anchor_targets))
+            phrase = 0.035 if normalized_query and normalized_query in normalize_text(row.content) else 0.0
+            facet_coverage = 0.0
+            if facet_term_sets:
+                facet_coverage = sum(
+                    len(facet_terms & terms_for_row) / max(1, len(facet_terms))
+                    for facet_terms in facet_term_sets
+                ) / len(facet_term_sets)
+            dense = 0.0
+            if state.dense_similarity is not None:
+                floor = self.settings.dense_min_similarity
+                dense = max(0.0, min(1.0, (state.dense_similarity - floor) / max(0.01, 1.0 - floor)))
+            session_support = session_totals[row.session_id] / maximum_session
+
             relative_time = 0.5
-            if row.occurred_at is not None and maximum > minimum:
-                relative_time = (row.occurred_at - minimum) / (maximum - minimum)
+            if row.occurred_at is not None and maximum_time > minimum_time:
+                relative_time = (row.occurred_at - minimum_time) / (maximum_time - minimum_time)
+            time_score = 0.0
             if intent == "latest":
-                time_score = 0.10 * relative_time
+                time_score = 0.24 * relative_time
             elif intent == "earliest":
-                time_score = 0.10 * (1.0 - relative_time)
+                time_score = 0.24 * (1.0 - relative_time)
             elif intent in {"point", "sequence"} and row.occurred_at is not None:
                 time_score = 0.025
+            elif current_state:
+                time_score = 0.035 * relative_time
 
-            correction_score = 0.04 if intent == "latest" and contains_update_marker(row.content) else 0.0
+            lifecycle_score = 0.0
+            if contains_update_marker(row.content) and (current_state or intent == "latest"):
+                lifecycle_score += 0.055
+            if contains_deletion_marker(row.content):
+                lifecycle_score += 0.08 if (current_state or "lifecycle" in modes) else 0.025
+            domain_score = 0.0
+            if modes & {"rule", "workflow"} and contains_any_marker(row.content, RULE_MARKERS):
+                domain_score += 0.05
+            if "empirical" in modes and contains_any_marker(row.content, EMPIRICAL_MARKERS):
+                domain_score += 0.05
+
+            direct_bonus = 0.025 if state.channels & {"core", "anchor"} else 0.0
+            direct_ranks = [
+                state.channel_ranks[channel]
+                for channel in ("core", "anchor")
+                if channel in state.channel_ranks
+            ]
+            rank_bonus = 0.0
+            if direct_ranks:
+                rank_weight = 0.16 if intent != "none" else 0.04
+                rank_bonus = rank_weight / (1.0 + min(direct_ranks))
             score = (
-                0.42 * coverage
-                + 0.22 * rank_score
-                + 0.10 * expansion_coverage
-                + 0.06 * option_coverage
-                + 0.12 * anchor
+                0.42 * rrf
+                + 0.20 * coverage
+                + 0.075 * expansion_coverage
+                + 0.045 * option_coverage
+                + 0.075 * anchor
+                + 0.06 * facet_coverage
+                + 0.045 * dense
+                + 0.04 * session_support
                 + phrase
                 + time_score
-                + correction_score
-                + neighbor_boost.get(row.id, 0.0)
+                + lifecycle_score
+                + domain_score
+                + direct_bonus
+                + rank_bonus
             )
-            if not math.isfinite(score):
-                score = 0.0
-            scored.append((score, row))
+            if math.isfinite(score):
+                scored.append((score, row))
 
         scored.sort(key=lambda item: (item[0], item[1].occurred_at or 0), reverse=True)
-        # Greedy evidence-set reranking rewards complementary facts for multi-hop
-        # questions and suppresses near-duplicate user/assistant echoes.
+        return scored, row_terms
+
+    def _select_evidence(
+        self,
+        scored: list[tuple[float, MemoryRow]],
+        row_terms: dict[str, set[str]],
+        request: SearchRequest,
+        analysis: QueryAnalysis,
+        query_terms: set[str],
+        modes: set[str],
+    ) -> list[tuple[float, MemoryRow]]:
+        target_terms = query_terms | set(
+            informative_terms(" ".join(analysis.terms + analysis.facets), limit=128)
+        )
+        facet_terms = [set(informative_terms(facet, limit=48)) for facet in analysis.facets]
         selected: list[tuple[float, MemoryRow]] = []
-        covered: set[str] = set()
-        remaining = list(scored)
+        covered_terms: set[str] = set()
+        covered_facets: set[int] = set()
+        covered_sessions: set[str] = set()
+        maximum = min(request.top_k, self.settings.result_limit)
+        # The fused routes can expose thousands of unique rows. MMR only needs
+        # the strongest bounded pool; incremental redundancy keeps selection
+        # O(top_k * pool) instead of comparing every candidate to 12 prior hits.
+        pool_limit = min(len(scored), max(240, maximum * 4))
+        remaining = list(scored[:pool_limit])
+        relevant_by_id = {
+            row.id: target_terms & row_terms[row.id] for _, row in remaining
+        }
+        matched_facets_by_id = {
+            row.id: {
+                facet_index
+                for facet_index, terms_for_facet in enumerate(facet_terms)
+                if terms_for_facet & row_terms[row.id]
+            }
+            for _, row in remaining
+        }
         max_redundancy = {row.id: 0.0 for _, row in remaining}
-        while remaining and len(selected) < request.top_k:
+        while remaining and len(selected) < maximum:
             best_index = 0
-            best_utility = -1.0
+            best_utility = -math.inf
             for index, (base_score, row) in enumerate(remaining):
-                terms_for_row = row_terms[row.id]
-                relevant = (query_terms | expansion_terms | option_terms) & terms_for_row
-                new_gain = len(relevant - covered) / max(1, len(query_terms | expansion_terms | option_terms))
-                utility = base_score + 0.14 * new_gain - 0.12 * max_redundancy[row.id]
+                relevant = relevant_by_id[row.id]
+                new_term_gain = len(relevant - covered_terms) / max(1, len(target_terms))
+                matched_facets = matched_facets_by_id[row.id]
+                new_facet_gain = len(matched_facets - covered_facets) / max(1, len(facet_terms))
+                diversity_weight = 0.13 if modes & {"multihop", "sequence", "bridge"} else 0.08
+                session_gain = (
+                    0.045
+                    if modes & {"multihop", "sequence", "empirical"}
+                    and row.session_id not in covered_sessions
+                    else 0.0
+                )
+                utility = (
+                    base_score
+                    + diversity_weight * new_term_gain
+                    + 0.08 * new_facet_gain
+                    + session_gain
+                    - 0.10 * max_redundancy[row.id]
+                )
                 if utility > best_utility:
                     best_index = index
                     best_utility = utility
             _, best_row = remaining.pop(best_index)
             selected.append((best_utility, best_row))
-            covered.update((query_terms | expansion_terms | option_terms) & row_terms[best_row.id])
-            best_terms = row_terms[best_row.id]
+            covered_sessions.add(best_row.session_id)
+            terms = row_terms[best_row.id]
+            covered_terms.update(relevant_by_id[best_row.id])
+            covered_facets.update(matched_facets_by_id[best_row.id])
             for _, row in remaining:
-                terms_for_row = row_terms[row.id]
-                union = terms_for_row | best_terms
+                other_terms = row_terms[row.id]
+                union = terms | other_terms
                 if union:
-                    similarity = len(terms_for_row & best_terms) / len(union)
+                    similarity = len(terms & other_terms) / len(union)
                     max_redundancy[row.id] = max(max_redundancy[row.id], similarity)
+        return selected
 
-        # Return compact verbatim conversation windows. Every line remains a
-        # traceable source record; no summary or answer is synthesized.
-        window_rows: dict[int, list[MemoryRow]] = {}
-        if selected:
-            for context_row, _distance, seed_rank in self.database.neighbors(
-                request.user_id,
-                [row.id for _, row in selected],
-                radius=2,
+    @staticmethod
+    def _source_line(row: MemoryRow) -> str:
+        if row.occurred_at is not None:
+            created_at = datetime.fromtimestamp(row.occurred_at / 1000, tz=timezone.utc)
+            source_time = created_at.isoformat().replace("+00:00", "Z")
+            return f"[{row.id} | {row.role} | {source_time}] {row.content}"
+        return f"[{row.id} | {row.role}] {row.content}"
+
+    def _render_blocks(
+        self,
+        request: SearchRequest,
+        selected: list[tuple[float, MemoryRow]],
+        modes: set[str],
+        context_span: str,
+        suppressed: set[str],
+    ) -> list[SearchItem]:
+        if not selected:
+            return []
+        if "sensitive" in modes or context_span == "narrow":
+            radius = 1
+        elif context_span == "broad" or modes & {"rule", "workflow", "empirical"}:
+            radius = 4
+        elif modes & {"multihop", "sequence"}:
+            radius = 2
+        else:
+            radius = 2
+        max_block_messages = 16 if radius >= 4 else 12 if radius == 3 else 8 if radius == 2 else 6
+
+        session_ids = {row.session_id for _, row in selected}
+        session_rows: dict[str, list[MemoryRow]] = defaultdict(list)
+        for row in self.database.rows_for_sessions(request.user_id, session_ids):
+            session_rows[row.session_id].append(row)
+        positions = {
+            row.id: (session_id, index)
+            for session_id, rows in session_rows.items()
+            for index, row in enumerate(rows)
+        }
+
+        intervals: list[EvidenceInterval] = []
+        for seed_rank, (score, row) in enumerate(selected):
+            location = positions.get(row.id)
+            if location is None:
+                continue
+            session_id, position = location
+            rows = session_rows[session_id]
+            intervals.append(
+                EvidenceInterval(
+                    session_id=session_id,
+                    start=max(0, position - radius),
+                    stop=min(len(rows), position + radius + 1),
+                    seed_rank=seed_rank,
+                    score=score,
+                    anchor=row,
+                )
+            )
+
+        merged: list[EvidenceInterval] = []
+        for interval in sorted(intervals, key=lambda item: (item.session_id, item.start, item.seed_rank)):
+            if (
+                merged
+                and merged[-1].session_id == interval.session_id
+                and interval.start <= merged[-1].stop
+                and max(merged[-1].stop, interval.stop) - min(merged[-1].start, interval.start)
+                <= max_block_messages
             ):
-                window_rows.setdefault(seed_rank, []).append(context_row)
+                current = merged[-1]
+                current.start = min(current.start, interval.start)
+                current.stop = max(current.stop, interval.stop)
+                if interval.seed_rank < current.seed_rank:
+                    current.seed_rank = interval.seed_rank
+                    current.score = interval.score
+                    current.anchor = interval.anchor
+                else:
+                    current.score = max(current.score, interval.score)
+            else:
+                merged.append(interval)
+        merged.sort(key=lambda item: item.seed_rank)
 
+        maximum_score = max(interval.score for interval in merged) or 1.0
         output: list[SearchItem] = []
         output_characters = 0
-        for index, (score, row) in enumerate(selected):
-            context = window_rows.get(index, [row])
-            context.sort(key=MemoryRow.source_order)
-            evidence_lines: list[str] = []
-            for source in context:
-                if source.occurred_at is not None:
-                    source_created_at = datetime.fromtimestamp(
-                        source.occurred_at / 1000,
-                        tz=timezone.utc,
-                    )
-                    source_time = source_created_at.isoformat().replace("+00:00", "Z")
-                    evidence_lines.append(
-                        f"[{source.id} | {source.role} | {source_time}] {source.content}"
-                    )
-                else:
-                    evidence_lines.append(f"[{source.id} | {source.role}] {source.content}")
-            evidence = "\n".join(evidence_lines)
+        previous_score = 1.0
+        for interval in merged[: min(request.top_k, self.settings.result_limit)]:
+            rows = [
+                row
+                for row in session_rows[interval.session_id][interval.start : interval.stop]
+                if row.id not in suppressed
+            ]
+            if not rows:
+                rows = [interval.anchor]
+            lines = [self._source_line(row) for row in rows]
+            evidence = "\n".join(lines)
             if output_characters + len(evidence) > self.settings.max_output_chars:
-                anchor_lines = [line for line in evidence_lines if line.startswith(f"[{row.id} |")]
-                evidence = anchor_lines[0] if anchor_lines else evidence_lines[0]
-            if output and output_characters + len(evidence) > self.settings.max_output_chars:
-                break
+                anchor_line = self._source_line(interval.anchor)
+                if output and output_characters + len(anchor_line) > self.settings.max_output_chars:
+                    break
+                evidence = anchor_line[: max(1, self.settings.max_output_chars - output_characters)]
             output_characters += len(evidence)
-            if row.occurred_at is not None:
-                created_at = datetime.fromtimestamp(row.occurred_at / 1000, tz=timezone.utc)
+            raw_score = max(0.0, min(1.0, interval.score / maximum_score))
+            display_score = min(previous_score, raw_score)
+            previous_score = display_score
+            anchor = interval.anchor
+            if anchor.occurred_at is not None:
+                created_at = datetime.fromtimestamp(anchor.occurred_at / 1000, tz=timezone.utc)
             else:
-                created_at = datetime.fromisoformat(row.created_at)
+                created_at = datetime.fromisoformat(anchor.created_at)
             output.append(
                 SearchItem(
-                    id=row.id,
+                    id=anchor.id,
                     content=evidence,
-                    score=round(max(0.0, min(1.0, score)), 6),
+                    score=round(display_score, 6),
                     created_at=created_at,
                 )
             )
         return output
+
+    def search(self, request: SearchRequest) -> list[SearchItem]:
+        analysis = self.llm.analyze_query(request.query, request.options)
+        states, query_terms, option_terms, intent, modes, suppressed = self._collect_candidates(
+            request, analysis
+        )
+        scored, row_terms = self._score_candidates(
+            states,
+            request,
+            analysis,
+            query_terms,
+            option_terms,
+            intent,
+            modes,
+        )
+        selected = self._select_evidence(
+            scored,
+            row_terms,
+            request,
+            analysis,
+            query_terms,
+            modes,
+        )
+        return self._render_blocks(
+            request,
+            selected,
+            modes,
+            analysis.context_span,
+            suppressed,
+        )

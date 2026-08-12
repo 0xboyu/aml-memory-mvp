@@ -37,6 +37,8 @@ def main() -> None:
     parser.add_argument("--offset", type=int, default=0)
     parser.add_argument("--per-type", type=int)
     parser.add_argument("--candidate-limit", type=int, default=400)
+    parser.add_argument("--dense-mode", choices=("off", "best_effort", "required"), default="off")
+    parser.add_argument("--dense-cache-dir", type=Path, default=Path("data/fastembed-cache"))
     args = parser.parse_args()
     dataset = json.loads(args.dataset.read_text())[args.offset :]
     if args.per_type is not None:
@@ -66,6 +68,8 @@ def main() -> None:
                 openai_model="gpt-4o-mini",
                 openai_timeout_seconds=1,
                 candidate_limit=args.candidate_limit,
+                dense_mode=args.dense_mode,
+                dense_cache_dir=args.dense_cache_dir,
             )
         )
         service.initialize()

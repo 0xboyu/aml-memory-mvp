@@ -1,8 +1,11 @@
 from app.text import (
+    bridge_terms,
+    contains_deletion_marker,
     contains_update_marker,
     coverage_score,
     exact_anchor_score,
     fts_query,
+    fts_group_query,
     informative_terms,
     lexical_terms,
     retrieval_terms,
@@ -19,6 +22,9 @@ def test_cjk_terms_are_segmented() -> None:
 
 def test_fts_query_quotes_terms() -> None:
     assert fts_query(["jasmine", "tea"]) == '"jasmine" OR "tea"'
+    assert fts_group_query([["jasmine", "tea"], ["latest"]]) == (
+        '("jasmine" OR "tea") AND ("latest")'
+    )
 
 
 def test_coverage_score_detects_overlap() -> None:
@@ -35,11 +41,14 @@ def test_temporal_intent_distinguishes_latest_and_earliest() -> None:
     assert temporal_intent("What is the latest preference?") == "latest"
     assert temporal_intent("What was the first preference?") == "earliest"
     assert temporal_intent("What happened after the move?") == "sequence"
+    assert temporal_intent("What happened in the blast radius?") == "none"
 
 
 def test_exact_anchors_and_update_markers() -> None:
     assert exact_anchor_score("Did it happen in 2024?", "The event happened in 2024.") > 0
     assert contains_update_marker("Actually, I changed it to jasmine tea.")
+    assert contains_deletion_marker("Please forget my old address.")
+    assert not contains_deletion_marker("I forgot where the station is.")
 
 
 def test_retrieval_terms_tolerate_typos_and_compounds() -> None:
@@ -50,3 +59,9 @@ def test_retrieval_terms_tolerate_typos_and_compounds() -> None:
 def test_semantic_terms_expand_general_memory_concepts() -> None:
     terms = set(semantic_terms("What career did I choose after university?"))
     assert {"profession", "education", "degree"} <= terms
+
+
+def test_bridge_terms_extract_new_entity_without_reusing_query_entity() -> None:
+    terms = bridge_terms(["Alice's mentor is Bob."], excluded={"alice", "mentor"})
+    assert "bob" in terms
+    assert "alice" not in terms

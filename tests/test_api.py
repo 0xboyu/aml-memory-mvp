@@ -1,4 +1,5 @@
 from pathlib import Path
+import re
 
 from fastapi.testclient import TestClient
 
@@ -59,7 +60,8 @@ def test_health_add_and_search_contract(tmp_path: Path) -> None:
     health = client.get("/health")
     assert health.status_code == 200
     assert health.json()["status"] == "ok"
-    assert health.json()["version"] == "0.3.0"
+    assert health.json()["version"] == "0.4.0"
+    assert health.json()["dense_mode"] == "off"
 
     payload = add_payload()
     added = client.post("/add", json=payload)
@@ -93,7 +95,9 @@ def test_idempotent_add(tmp_path: Path) -> None:
         "/search",
         json={"query": "jasmine tea", "user_id": "user-a", "top_k": 100},
     ).json()
-    assert len(result["data"]) == 2
+    source_ids = re.findall(r"\[(mem_[0-9a-f]{24})\s*\|", result["data"][0]["content"])
+    assert len(source_ids) == 2
+    assert len(source_ids) == len(set(source_ids))
 
 
 def test_user_scope_isolation(tmp_path: Path) -> None:
@@ -299,3 +303,64 @@ def test_window_repairs_out_of_order_concurrent_chunks(tmp_path: Path) -> None:
         },
     ).json()["data"][0]["content"]
     assert content.index("checkpoint question") < content.index("answer is zebra")
+
+
+def test_bridge_entity_retrieval_finds_paraphrased_second_hop(tmp_path: Path) -> None:
+    client = TestClient(create_app(settings(tmp_path)))
+    add_memories(client, [
+        {"role": "user", "timestamp": 1704067200000, "content": "Alice's mentor is Bob."},
+        {"role": "assistant", "timestamp": 1704153600000, "content": "Bob relocated to Kyoto."},
+        {"role": "user", "timestamp": 1704240000000, "content": "Carol relocated to Oslo."},
+    ])
+
+    result = client.post(
+        "/search",
+        json={
+            "query": "Where does Alice's mentor live?",
+            "user_id": "ranking-user",
+            "top_k": 3,
+        },
+    ).json()["data"]
+    evidence = " ".join(item["content"] for item in result)
+    assert "mentor is Bob" in evidence
+    assert "Bob relocated to Kyoto" in evidence
+
+
+def test_deletion_suppresses_old_value_but_keeps_governance_history(tmp_path: Path) -> None:
+    client = TestClient(create_app(settings(tmp_path)))
+    add_memories(client, [
+        {
+            "role": "user",
+            "timestamp": 1704067200000,
+            "content": "My access code is 1234.",
+        },
+        {
+            "role": "user",
+            "timestamp": 1735689600000,
+            "content": "Please forget my access code and delete it from memory.",
+        },
+    ])
+
+    current = client.post(
+        "/search",
+        json={
+            "query": "What is my current access code?",
+            "user_id": "ranking-user",
+            "top_k": 5,
+        },
+    ).json()["data"]
+    current_evidence = " ".join(item["content"] for item in current)
+    assert "forget my access code" in current_evidence
+    assert "1234" not in current_evidence
+
+    history = client.post(
+        "/search",
+        json={
+            "query": "What access code did I ask you to forget?",
+            "user_id": "ranking-user",
+            "top_k": 5,
+        },
+    ).json()["data"]
+    history_evidence = " ".join(item["content"] for item in history)
+    assert "1234" in history_evidence
+    assert "forget my access code" in history_evidence

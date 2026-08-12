@@ -16,12 +16,22 @@ class Settings:
     openai_timeout_seconds: float
     candidate_limit: int
     max_output_chars: int = 240_000
+    dense_mode: str = "off"
+    dense_model: str = "BAAI/bge-small-en-v1.5"
+    dense_cache_dir: Path = Path("data/fastembed-cache")
+    dense_candidate_limit: int = 256
+    dense_min_similarity: float = 0.40
+    rrf_k: int = 60
+    result_limit: int = 100
 
     @classmethod
     def from_env(cls) -> "Settings":
         mode = os.getenv("AML_LLM_MODE", "off").strip().lower()
         if mode not in {"off", "best_effort", "required"}:
             raise ValueError("AML_LLM_MODE must be off, best_effort, or required")
+        dense_mode = os.getenv("AML_DENSE_MODE", "best_effort").strip().lower()
+        if dense_mode not in {"off", "best_effort", "required"}:
+            raise ValueError("AML_DENSE_MODE must be off, best_effort, or required")
         return cls(
             database_path=Path(os.getenv("AML_DATABASE_PATH", "data/memory.db")),
             api_key=os.getenv("AML_API_KEY") or None,
@@ -32,4 +42,14 @@ class Settings:
             openai_timeout_seconds=float(os.getenv("OPENAI_TIMEOUT_SECONDS", "90")),
             candidate_limit=max(100, int(os.getenv("AML_CANDIDATE_LIMIT", "400"))),
             max_output_chars=max(32_000, int(os.getenv("AML_MAX_OUTPUT_CHARS", "240000"))),
+            dense_mode=dense_mode,
+            dense_model=os.getenv("AML_DENSE_MODEL", "BAAI/bge-small-en-v1.5").strip(),
+            dense_cache_dir=Path(os.getenv("AML_DENSE_CACHE_DIR", "data/fastembed-cache")),
+            dense_candidate_limit=max(32, int(os.getenv("AML_DENSE_CANDIDATE_LIMIT", "256"))),
+            dense_min_similarity=min(
+                0.95,
+                max(0.0, float(os.getenv("AML_DENSE_MIN_SIMILARITY", "0.40"))),
+            ),
+            rrf_k=max(1, int(os.getenv("AML_RRF_K", "60"))),
+            result_limit=min(100, max(1, int(os.getenv("AML_RESULT_LIMIT", "100")))),
         )
