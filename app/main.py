@@ -6,6 +6,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, status
 
 from . import __version__
 from .config import Settings
+from .embeddings import DenseUnavailable
 from .llm import LLMUnavailable
 from .schemas import (
     AddRequest,
@@ -48,12 +49,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             version=__version__,
             llm_mode=resolved.llm_mode,
             llm_ready=service.llm.ready,
+            dense_mode=resolved.dense_mode,
+            dense_ready=service.dense.ready,
         )
 
     def handle_add(request: AddRequest) -> AddResponse:
         try:
             service.add(request)
-        except LLMUnavailable as exc:
+        except (LLMUnavailable, DenseUnavailable) as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=409, detail=str(exc)) from exc
@@ -66,7 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def handle_search(request: SearchRequest) -> SearchResponse:
         try:
             data = service.search(request)
-        except LLMUnavailable as exc:
+        except (LLMUnavailable, DenseUnavailable) as exc:
             raise HTTPException(status_code=503, detail=str(exc)) from exc
         return SearchResponse(data=data)
 
@@ -79,4 +82,3 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 
 app = create_app()
-

@@ -3,7 +3,7 @@
 ## Submission identity
 
 - System: AML Memory MVP
-- Version: 0.3.0
+- Version: 0.4.0
 - Track: Textual Memory
 - Division: Academic Methods
 - Route: Public source code, organizer Docker deployment
@@ -18,12 +18,16 @@ No existing agent-memory repository or paper implementation was copied. The impl
 2. Unicode NFKC normalization.
 3. Porter stemming, bounded English character fragments for typo tolerance, and character bigram/trigram indexing for CJK text.
 4. General-purpose concept groups for common preference, career, family, health, travel, time, and other memory vocabulary; these contain no benchmark questions or stored answers.
-5. Informative-term coverage, candidate rank, phrase overlap, answer-option evidence, and exact date/number anchors.
-6. Temporal-intent handling for latest, earliest, point-in-time, and sequence questions, including a correction/update signal.
-7. Source-order-safe adjacent-turn expansion and bounded verbatim conversation windows.
-8. Incremental maximal-marginal-relevance selection that rewards complementary evidence and suppresses near-duplicate user/assistant echoes.
-9. Timestamp rendering inside returned source evidence so the shared Answer model can reason about chronology without relying on hidden metadata.
-10. Optional `gpt-4o-mini` per-message index cues and Search-time retrieval terms, evidence facets, and temporal intent.
+5. Local `BAAI/bge-small-en-v1.5` embeddings executed through FastEmbed/ONNX Runtime and persisted as normalized float vectors in SQLite.
+6. Independent core, exact-anchor, semantic, facet, option, lifecycle, bridge, and dense routes combined by weighted reciprocal-rank fusion.
+7. First-hop entity extraction followed by a bounded second-pass search for relational/compositional evidence.
+8. Informative-term coverage, session support, phrase overlap, answer-option evidence, and exact date/number anchors.
+9. Temporal-intent handling for latest, earliest, point-in-time, and sequence questions, including correction/update signals.
+10. Deletion-aware suppression of older matching values for current-state queries, while governance/history queries retain the original evidence.
+11. Source-order-safe adaptive context expansion and merged verbatim blocks that avoid repeated source lines.
+12. Incremental maximal-marginal-relevance selection that rewards complementary terms and query facets while suppressing echoes.
+13. Timestamp rendering inside returned source evidence so the shared Answer model can reason about chronology without relying on hidden metadata.
+14. Optional `gpt-4o-mini` per-message index cues and Search-time retrieval terms, evidence facets, modes, sensitivity, and temporal intent.
 
 ## Evaluation integrity
 
@@ -34,6 +38,7 @@ No existing agent-memory repository or paper implementation was copied. The impl
 - `request_id` provides idempotent ingestion.
 - Model and runtime configuration are documented and versioned.
 - Optional-model Search analysis is capped at 256 output tokens and Add indexing at 1024; challenge credentials must use a separate API project with a USD 50 budget ceiling.
+- The dense model is local, contains no evaluation memories, and is preloaded into the image; `best_effort` mode falls back to the lexical route if ONNX cannot initialize.
 
 ## AI-assisted development
 

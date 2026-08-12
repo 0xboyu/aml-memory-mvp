@@ -38,6 +38,8 @@ def evaluate(
     max_conversations: int | None = None,
     max_questions: int | None = None,
     show_failures: int = 0,
+    dense_mode: str = "off",
+    dense_cache_dir: Path = Path("data/fastembed-cache"),
 ) -> dict:
     dataset = json.loads(dataset_path.read_text())
     if max_conversations is not None:
@@ -57,6 +59,8 @@ def evaluate(
             openai_model="gpt-4o-mini",
             openai_timeout_seconds=1,
             candidate_limit=candidate_limit,
+            dense_mode=dense_mode,
+            dense_cache_dir=dense_cache_dir,
         )
         service = MemoryService(settings)
         service.initialize()
@@ -179,6 +183,8 @@ def main() -> None:
     parser.add_argument("--max-conversations", type=int)
     parser.add_argument("--max-questions", type=int)
     parser.add_argument("--show-failures", type=int, default=0)
+    parser.add_argument("--dense-mode", choices=("off", "best_effort", "required"), default="off")
+    parser.add_argument("--dense-cache-dir", type=Path, default=Path("data/fastembed-cache"))
     args = parser.parse_args()
     print(
         json.dumps(
@@ -188,6 +194,8 @@ def main() -> None:
                 args.max_conversations,
                 args.max_questions,
                 args.show_failures,
+                args.dense_mode,
+                args.dense_cache_dir,
             ),
             indent=2,
             sort_keys=True,

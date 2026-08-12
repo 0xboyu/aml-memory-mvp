@@ -62,3 +62,5 @@ class HealthResponse(BaseModel):
     version: str
     llm_mode: str
     llm_ready: bool
+    dense_mode: str
+    dense_ready: bool

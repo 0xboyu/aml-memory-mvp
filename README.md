@@ -1,8 +1,8 @@
 # AML Memory MVP
 
-A reproducible, evidence-only memory system for the **Textual Memory / Academic Methods** track of the 2026 Agent Memory Challenge. Version 0.3 adds typo-tolerant semantic retrieval, conversation-neighbor expansion, verbatim evidence windows, and bounded output while keeping the deployment surface intentionally small.
+A reproducible, evidence-only memory system for the **Textual Memory / Academic Methods** track of the 2026 Agent Memory Challenge. Version 0.4 combines local dense and lexical retrieval, multi-route rank fusion, bridge-entity expansion, lifecycle governance, and adaptive non-duplicating evidence blocks. It keeps the final answer outside the memory service.
 
-The service implements the current synchronous `Add` and `Search` contract. It stores every source message with strict `user_id` isolation, indexes English and CJK text with SQLite FTS5 plus character n-grams, and returns ranked source evidence. It deliberately does **not** generate final answers.
+The service implements the current synchronous `Add` and `Search` contract. It stores every source message with strict `user_id` isolation, indexes English and CJK text with SQLite FTS5 plus character n-grams, and optionally embeds one-turn contextual views with the CPU-sized `BAAI/bge-small-en-v1.5` ONNX model. Search returns ranked source evidence and deliberately does **not** generate final answers.
 
 ## Design goals
 
@@ -19,15 +19,16 @@ The service implements the current synchronous `Add` and `Search` contract. It s
 Add messages
     ├─ optional per-message gpt-4o-mini index cues (no answer generation)
     ├─ deterministic English/CJK lexical features
-    └─ SQLite records + FTS5 index, partitioned by user_id
+    ├─ local contextual BGE-small passage vectors
+    └─ SQLite records + FTS5/vector indexes, partitioned by user_id
 
 Search query
-    ├─ optional gpt-4o-mini facets, query expansion, and time intent
-    ├─ Porter FTS5 BM25 with English typo fragments and CJK n-grams
-    ├─ generic concept and adjacent-turn candidate expansion
-    ├─ informative-term, option, date/number, and correction scoring
-    ├─ incremental MMR for complementary multi-hop evidence
-    └─ top_k timestamped, bounded, verbatim conversation windows
+    ├─ optional gpt-4o-mini facets, modes, query expansion, and time intent
+    ├─ core, anchor, facet, option, lifecycle, and local-dense routes
+    ├─ weighted reciprocal-rank fusion plus bridge-entity second pass
+    ├─ time direction, session support, lifecycle, rule, and evidence-set reranking
+    ├─ deletion-aware current-state suppression and complementary MMR
+    └─ top_k timestamped, bounded, merged verbatim evidence blocks
 ```
 
 ## API
@@ -95,23 +96,25 @@ The response is sent only after every message is persisted and immediately searc
 Local deterministic mode, with no model credential:
 
 ```bash
-docker build -t aml-memory-mvp:0.3.0 .
+docker build -t aml-memory-mvp:0.4.0 .
 docker run --rm -p 8000:8000 \
   -e AML_LLM_MODE=off \
+  -e AML_DENSE_MODE=off \
   -v aml-memory-data:/data \
-  aml-memory-mvp:0.3.0
+  aml-memory-mvp:0.4.0
 ```
 
 Resilient formal-evaluation mode. It uses `gpt-4o-mini` when a runtime
-credential is injected and otherwise falls back to the deterministic retriever:
+credential is injected and otherwise continues with the local hybrid retriever:
 
 ```bash
 docker run --rm -p 8000:8000 \
   -e AML_LLM_MODE=best_effort \
+  -e AML_DENSE_MODE=best_effort \
   -e OPENAI_MODEL=gpt-4o-mini \
   -e OPENAI_API_KEY \
   -v aml-memory-data:/data \
-  aml-memory-mvp:0.3.0
+  aml-memory-mvp:0.4.0
 ```
 
 Do not put credentials in the image, repository, URL, screenshots, or logs.
@@ -124,7 +127,7 @@ Python 3.10 or later is required.
 python -m venv .venv
 . .venv/bin/activate
 pip install -r requirements-dev.txt
-AML_LLM_MODE=off uvicorn app.main:app --host 0.0.0.0 --port 8000
+AML_LLM_MODE=off AML_DENSE_MODE=off uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
 In another terminal:
@@ -140,6 +143,13 @@ pytest
 |---|---|---|
 | `AML_DATABASE_PATH` | `data/memory.db` | SQLite database path |
 | `AML_LLM_MODE` | `off` | `off`, `best_effort`, or `required` |
+| `AML_DENSE_MODE` | `best_effort` | Local BGE-small dense route: `off`, `best_effort`, or `required` |
+| `AML_DENSE_MODEL` | `BAAI/bge-small-en-v1.5` | FastEmbed text model baked into the image |
+| `AML_DENSE_CACHE_DIR` | `data/fastembed-cache` | Model cache; Docker uses `/opt/fastembed-cache` |
+| `AML_DENSE_CANDIDATE_LIMIT` | `256` | Dense candidates before fusion |
+| `AML_DENSE_MIN_SIMILARITY` | `0.40` | Minimum cosine score for dense-only evidence |
+| `AML_RRF_K` | `60` | Reciprocal-rank-fusion smoothing constant |
+| `AML_RESULT_LIMIT` | `100` | Hard result ceiling, also bounded by requested `top_k` |
 | `AML_API_KEY` | empty | Optional Add/Search authentication |
 | `OPENAI_API_KEY` | empty | Runtime-only model credential |
 | `OPENAI_MODEL` | `gpt-4o-mini` | Model locked for current Full rule |
@@ -147,7 +157,7 @@ pytest
 | `AML_CANDIDATE_LIMIT` | `400` | Retrieval candidates before reranking |
 | `AML_MAX_OUTPUT_CHARS` | `240000` | Evidence-output safety budget for the shared Answer context |
 
-The model path makes at most one bounded JSON call per Add request and one per Search request. Search analysis is capped at 256 output tokens; Add indexing is capped dynamically between 256 and 1024 tokens according to batch size. For the challenge run, use a dedicated OpenAI API project with a monthly budget no higher than USD 50. The application does not embed credentials or silently switch to another model.
+The optional LLM path makes at most one bounded JSON call per Add request and one per Search request. Search analysis is capped at 256 output tokens; Add indexing is capped dynamically between 256 and 1024 tokens according to batch size. Dense embeddings run locally and require no API key. For the challenge run, use a dedicated OpenAI API project with a monthly budget no higher than USD 50. The application does not embed credentials or silently switch to another hosted model.
 
 When `AML_API_KEY` is set, both `Authorization: Bearer`, `Authorization: Token`, and `X-Api-Key` are accepted. `/health` stays public.
 
@@ -159,23 +169,30 @@ Optional retrieval-only development checks can be run against separately downloa
 
 ```bash
 python scripts/eval_locomo_retrieval.py /path/to/locomo10.json
-python scripts/eval_longmemeval_retrieval.py /path/to/longmemeval_s_cleaned.json --per-type 5
+python scripts/eval_locomo_retrieval.py /path/to/locomo10.json \
+  --dense-mode required --dense-cache-dir /path/to/fastembed-cache
+python scripts/eval_longmemeval_retrieval.py /path/to/longmemeval_s_cleaned.json --per-type 1
 ```
 
-For a formal submission, bind the score to the public Git commit and the image tag `0.3.0`. Do not change that version after a Full run is accepted.
+See [BENCHMARKS.md](BENCHMARKS.md) for frozen v0.3 references, controlled v0.4 A/B results, reproduction conditions, and interpretation limits.
+
+For a formal submission, bind the score to the public Git commit and the image tag `0.4.0`. Do not change that version after a Full run is accepted.
 
 ## Originality and disclosure
 
 This submission is original glue and retrieval code created for the 2026 Agent Memory Challenge. It does not copy an existing memory-system repository or reproduce a paper implementation. It uses standard information-retrieval techniques:
 
 - SQLite FTS5 BM25 candidate retrieval;
+- local FastEmbed/BGE-small dense retrieval with normalized cosine similarity;
+- multi-route weighted reciprocal-rank fusion and session-support scoring;
 - deterministic Unicode normalization, Porter stemming, typo fragments, and CJK character n-grams;
 - general concept expansion and source-order-safe adjacent-turn retrieval;
+- first-hop entity extraction followed by a bounded second-hop retrieval pass;
 - informative-term coverage, exact date/number anchors, and option-aware scoring;
-- latest/earliest/sequence intent with correction-aware temporal governance;
+- latest/earliest/sequence intent with correction, deletion, and current-state governance;
 - incremental maximal-marginal-relevance selection for complementary multi-hop evidence;
-- bounded verbatim conversation windows with stable source identifiers;
-- optional per-message indexing cues and query facets that are never returned as answers.
+- bounded merged verbatim evidence blocks with stable source identifiers and no duplicated windows;
+- optional per-message indexing cues and structured query facets/modes that are never returned as answers.
 
 See [DISCLOSURE.md](DISCLOSURE.md) for the complete statement and [SUBMISSION.md](SUBMISSION.md) for the prepared submission material.
 

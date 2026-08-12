@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .embeddings import EncodedVector
 from .schemas import AddRequest
 from .text import make_search_text
 
@@ -32,6 +33,14 @@ class MemoryRow:
         # Chunk/ordinal repairs ordering when concurrent Add calls carry a
         # shared or missing timestamp; row_id remains the deterministic fallback.
         return (timestamp, chunk_index, self.ordinal, self.row_id)
+
+
+@dataclass(frozen=True)
+class VectorMemoryRow:
+    memory: MemoryRow
+    model: str
+    dimension: int
+    embedding: bytes
 
 
 class MemoryDatabase:
@@ -85,6 +94,17 @@ class MemoryDatabase:
                     search_text,
                     tokenize='porter unicode61 remove_diacritics 2'
                 );
+
+                CREATE TABLE IF NOT EXISTS memory_vectors_v4 (
+                    id TEXT PRIMARY KEY,
+                    model TEXT NOT NULL,
+                    dimension INTEGER NOT NULL,
+                    embedding BLOB NOT NULL,
+                    FOREIGN KEY(id) REFERENCES memories(id) ON DELETE CASCADE
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_memory_vectors_v4_model
+                    ON memory_vectors_v4(model);
                 """
             )
             indexed = connection.execute("SELECT count(*) FROM memory_fts_v3").fetchone()[0]
@@ -97,7 +117,22 @@ class MemoryDatabase:
                     """
                 )
 
-    def add(self, request: AddRequest, annotations: list[str]) -> None:
+    def request_scope(self, request_id: str) -> tuple[str, str] | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT user_id, session_id FROM requests WHERE request_id = ?",
+                (request_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return str(row["user_id"]), str(row["session_id"])
+
+    def add(
+        self,
+        request: AddRequest,
+        annotations: list[str],
+        vectors: list[EncodedVector] | None = None,
+    ) -> None:
         created_at = datetime.now(timezone.utc).isoformat()
         connection = self._connect()
         try:
@@ -145,6 +180,15 @@ class MemoryDatabase:
                     "INSERT INTO memory_fts_v3(id, user_id, content, search_text) VALUES (?, ?, ?, ?)",
                     (memory_id, request.user_id, message.content, search_text),
                 )
+                if vectors and ordinal < len(vectors):
+                    vector = vectors[ordinal]
+                    connection.execute(
+                        """
+                        INSERT INTO memory_vectors_v4(id, model, dimension, embedding)
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        (memory_id, vector.model, vector.dimension, vector.data),
+                    )
             connection.execute("COMMIT")
         except Exception:
             connection.execute("ROLLBACK")
@@ -183,6 +227,65 @@ class MemoryDatabase:
                 (user_id, limit),
             ).fetchall()
         return [MemoryRow(**dict(row)) for row in rows]
+
+    def rows_for_sessions(self, user_id: str, session_ids: set[str]) -> list[MemoryRow]:
+        if not session_ids:
+            return []
+        placeholders = ",".join("?" for _ in session_ids)
+        with self._connect() as connection:
+            rows = connection.execute(
+                f"""
+                SELECT id, rowid AS row_id, content, role, session_id, request_id,
+                       ordinal, occurred_at, created_at, search_text, 1000.0 AS fts_rank
+                FROM memories
+                WHERE user_id = ? AND session_id IN ({placeholders})
+                ORDER BY session_id, COALESCE(occurred_at, 0), rowid
+                """,
+                (user_id, *sorted(session_ids)),
+            ).fetchall()
+        result = [MemoryRow(**dict(row)) for row in rows]
+        result.sort(key=lambda row: (row.session_id, row.source_order()))
+        return result
+
+    def vectors_for_user(self, user_id: str, model: str) -> list[VectorMemoryRow]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT m.id, m.rowid AS row_id, m.content, m.role, m.session_id,
+                       m.request_id, m.ordinal, m.occurred_at, m.created_at,
+                       m.search_text, 1000.0 AS fts_rank,
+                       v.model, v.dimension, v.embedding
+                FROM memory_vectors_v4 AS v
+                JOIN memories AS m ON m.id = v.id
+                WHERE m.user_id = ? AND v.model = ?
+                ORDER BY m.rowid
+                """,
+                (user_id, model),
+            ).fetchall()
+        output: list[VectorMemoryRow] = []
+        for row in rows:
+            data = dict(row)
+            output.append(
+                VectorMemoryRow(
+                    memory=MemoryRow(
+                        id=data["id"],
+                        row_id=data["row_id"],
+                        content=data["content"],
+                        role=data["role"],
+                        session_id=data["session_id"],
+                        request_id=data["request_id"],
+                        ordinal=data["ordinal"],
+                        occurred_at=data["occurred_at"],
+                        created_at=data["created_at"],
+                        search_text=data["search_text"],
+                        fts_rank=data["fts_rank"],
+                    ),
+                    model=data["model"],
+                    dimension=data["dimension"],
+                    embedding=data["embedding"],
+                )
+            )
+        return output
 
     def neighbors(
         self,
