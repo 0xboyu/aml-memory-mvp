@@ -6,7 +6,7 @@ Branch: `codex/v0.4`
 
 Version: `0.4.0`
 
-Status: local release candidate; GitHub CI and official platform smoke pending
+Status: published release candidate; GitHub CI passed; official platform smoke pending
 
 ## Outcome
 
@@ -59,8 +59,9 @@ Re-run on 2026-08-13 from the preserved v0.4 worktree:
 - A real Uvicorn Health/Add/Search smoke test passed with
   `AML_LLM_MODE=off` and `AML_DENSE_MODE=off`, validating the enhanced lexical
   fallback end to end.
-- No Docker CLI was available in the original development environment; Docker
-  build and container smoke remain assigned to GitHub CI.
+- GitHub CI passed on the published candidate, including Python tests, Docker
+  image build, container startup, health polling, and containerized Add/Search
+  smoke. This confirms the build-time model preload and deployed container path.
 
 ## Known limitations and operational observations
 
@@ -83,9 +84,8 @@ Re-run on 2026-08-13 from the preserved v0.4 worktree:
 
 ## Resume checklist
 
-1. Push `codex/v0.4` after GitHub authentication is restored.
-2. Require the GitHub test and container-smoke jobs to pass.
-3. Submit the exact passing commit to one official platform smoke.
-4. Record the smoke result and remaining limitations in this file.
-5. Create and push the annotated `v0.4.0` tag without moving `v0.3.0`.
-6. Decide whether the evidence justifies spending a Full evaluation slot.
+1. Verify the Leaderboard API Key and bind the published v0.4 candidate.
+2. Submit the exact passing candidate to one official platform smoke.
+3. Record the smoke result and remaining limitations in this file.
+4. Create and push the annotated `v0.4.0` tag without moving `v0.3.0`.
+5. Decide whether the evidence justifies spending a Full evaluation slot.
