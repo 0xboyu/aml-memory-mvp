@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "variant": "h7-baseline-dense",
+  "created_at": "2026-08-16T08:18:25.835053+00:00",
+  "configuration": {
+    "dense_mode": "required",
+    "candidate_limit": 400,
+    "llm_mode": "off",
+    "evidence_gate": "deterministic",
+    "temporal_state_mode": "deterministic",
+    "derived_memory_mode": "deterministic",
+    "path_validation_mode": "deterministic",
+    "procedural_mode": "deterministic",
+    "capability_router_mode": "deterministic",
+    "cases": "experiments/active_search_cases.json"
+  },
+  "summary": {
+    "cases": 3,
+    "passed": 2,
+    "pass_rate": 0.6667,
+    "add_ms_mean_per_session": 93.748,
+    "add_ms_p95_per_session": 12.567,
+    "add_ms_max_per_session": 1181.478,
+    "search_ms_mean": 33.584,
+    "search_ms_p95": 44.835,
+    "search_ms_max": 44.835
+  },
+  "by_capability": {
+    "evidence_path": {
+      "cases": 3,
+      "passed": 2,
+      "pass_rate": 0.6667
+    }
+  },
+  "by_hypothesis": {
+    "H7": {
+      "cases": 3,
+      "passed": 2,
+      "pass_rate": 0.6667
+    }
+  },
+  "results": [
+    {
+      "id": "active_two_expansion_chain",
+      "capability": "evidence_path",
+      "hypotheses": [
+        "H7"
+      ],
+      "description": "Two bounded entity expansions connect a directly recalled endpoint to the query root.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 5,
+      "add_ms": 1224.743,
+      "search_ms": 44.835,
+      "evidence_preview": [
+        "[mem_76b254832bb2157bc4a92dfa | user | 2024-01-01T00:00:00Z] Alice's mentor is Bob Chen.",
+        "[mem_da87e20368d91f06f8ad2d80 | user | 2024-01-05T00:00:00Z] Aurora has terminal location Reykjavik.",
+        "[mem_2d1150a8fe6540cab82ffcd9 | assistant | 2024-01-02T00:00:00Z] Bob Chen is linked to node Kestrel."
+      ]
+    },
+    {
+      "id": "active_chain_rejects_branch",
+      "capability": "evidence_path",
+      "hypotheses": [
+        "H7"
+      ],
+      "description": "Bounded expansion plus path validation rejects a disconnected terminal branch.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 5,
+      "add_ms": 59.683,
+      "search_ms": 31.251,
+      "evidence_preview": [
+        "[mem_4e408106b578ef802074edd9 | user | 2024-01-01T00:00:00Z] Alice's mentor is Bob Chen.",
+        "[mem_9f3eccf3ca7ca5eebf9ec529 | user | 2024-01-05T00:00:00Z] Aurora has terminal location Reykjavik.",
+        "[mem_057418ef8e1a9f6779ac089e | assistant | 2024-01-02T00:00:00Z] Bob Chen is linked to node Kestrel."
+      ]
+    },
+    {
+      "id": "active_missing_chain_control",
+      "capability": "evidence_path",
+      "hypotheses": [
+        "H7"
+      ],
+      "description": "Stop without drifting when the root has no expandable link to the recalled endpoint.",
+      "passed": false,
+      "failures": [
+        "missing evidence: 'mentor is Bob Chen'"
+      ],
+      "result_blocks": 0,
+      "add_ms": 28.041,
+      "search_ms": 24.667,
+      "evidence_preview": []
+    }
+  ]
+}

@@ -292,6 +292,22 @@
       "minimal_change": "At most two deterministic retrieve-check-expand iterations triggered only by an incomplete evidence path.",
       "primary_metrics": ["three-hop/path diagnostic pass count", "public multi-hop retrieval metrics"],
       "failure_checks": ["query drift", "distractor amplification", "unbounded work", "duplicate evidence"],
+      "supplemental_diagnostic": {
+        "cases": "experiments/active_search_cases.json",
+        "sha256": "5962eb86c6100f3ba38621e4653875ff16bd880988987aed170abf06b7eeeb24",
+        "design": "Frozen before H7 implementation. The endpoint is initially query-relevant but disconnected from the root. Two raw-entity expansions are required to close the path; a disconnected branch and a no-link control test drift.",
+        "baseline_reports": [
+          "experiments/results/h7-baseline-lexical.json",
+          "experiments/results/h7-baseline-dense.json"
+        ]
+      },
+      "next_trial": {
+        "id": "H7a",
+        "implementation_plan": "After the existing one-pass bridge, run at most two retrieve-check-expand iterations only for non-procedural multihop queries with an explicit query entity. Each iteration computes entities reachable by raw co-mention from the query root, searches only newly reachable entity phrases, and stops on no new rows. H3 then removes all rows not connected to the root. No LLM planning, answer label, or unbounded loop.",
+        "ablation_plan": "Compare maximum one active iteration with maximum two, then active search off/on over original and supplemental suites. One iteration should remain insufficient for the registered two-expansion chain; two should close it without changing the no-link control.",
+        "keep_rule": "Original H7 rule: improve at least one unresolved chain, keep invalid/missing-path controls passing, hard cap at two iterations, no original regression, and Search p95 below 2.5x."
+      },
+      "diagnostic_v1_result": "Before H7 implementation, lexical passed 0/3 and dense 2/3. The two expansion cases behaved as intended, but active_missing_chain_control failed in both because retained H5 correctly returned an empty set for a missing requested location while the case incorrectly required an incomplete relation row. V1 hash and reports are retained; correct the control to empty=true, change the hash, and rerun baseline before intervention.",
       "keep_rule": "Keep only if at least one unresolved multi-step case improves, invalid-path cases do not regress, iteration count is at most two, and Search p95 stays below 2.5x baseline.",
       "status": "preregistered",
       "result": null,
