@@ -7,6 +7,7 @@ from app.text import (
     fts_query,
     fts_group_query,
     informative_terms,
+    question_focus_term,
     lexical_terms,
     retrieval_terms,
     semantic_terms,
@@ -65,3 +66,9 @@ def test_bridge_terms_extract_new_entity_without_reusing_query_entity() -> None:
     terms = bridge_terms(["Alice's mentor is Bob."], excluded={"alice", "mentor"})
     assert "bob" in terms
     assert "alice" not in terms
+
+
+def test_question_focus_term_ignores_followup_instructions() -> None:
+    assert question_focus_term("What is Project Mercury's launch date?") == "date"
+    assert question_focus_term("What is my recovery email? Return only evidence.") == "email"
+    assert question_focus_term("What happened after the office move?") == "move"

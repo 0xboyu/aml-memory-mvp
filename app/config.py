@@ -23,6 +23,7 @@ class Settings:
     dense_min_similarity: float = 0.40
     rrf_k: int = 60
     result_limit: int = 100
+    evidence_gate: str = "off"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -32,6 +33,9 @@ class Settings:
         dense_mode = os.getenv("AML_DENSE_MODE", "best_effort").strip().lower()
         if dense_mode not in {"off", "best_effort", "required"}:
             raise ValueError("AML_DENSE_MODE must be off, best_effort, or required")
+        evidence_gate = os.getenv("AML_EVIDENCE_GATE", "off").strip().lower()
+        if evidence_gate not in {"off", "deterministic"}:
+            raise ValueError("AML_EVIDENCE_GATE must be off or deterministic")
         return cls(
             database_path=Path(os.getenv("AML_DATABASE_PATH", "data/memory.db")),
             api_key=os.getenv("AML_API_KEY") or None,
@@ -52,4 +56,5 @@ class Settings:
             ),
             rrf_k=max(1, int(os.getenv("AML_RRF_K", "60"))),
             result_limit=min(100, max(1, int(os.getenv("AML_RESULT_LIMIT", "100")))),
+            evidence_gate=evidence_gate,
         )

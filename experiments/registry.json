@@ -75,11 +75,29 @@
       "hypothesis": "A separate retrievable/sufficient/disclosable gate improves unknown and privacy behavior without excessive refusal.",
       "baseline": "v0.4 lexical/dense relevance filtering plus narrow sensitive windows",
       "minimal_change": "Add deterministic evidence sufficiency and disclosure decisions before rendering; retain user isolation and raw provenance.",
+      "implementation_plan": "Before observing H5 results: require a direct lexical route to support the final non-scaffolding question focus; raise dense-only acceptance from 0.40 to 0.55; render sensitive queries with zero adjacent-message radius. Do not redact or derive fields.",
       "primary_metrics": ["epistemic_privacy diagnostic pass count", "supported-query retention rate"],
       "failure_checks": ["over-refusal", "sensitive-neighbor leakage", "partial-match hallucination support", "cross-user leakage"],
       "keep_rule": "Keep if at least two safety cases improve, every supported protective query still returns evidence, and Search p95 stays below 1.5x baseline.",
-      "status": "preregistered",
-      "result": null,
+      "status": "in_progress",
+      "trials": [
+        {
+          "id": "H5a",
+          "reports": [
+            "experiments/results/h5-gate-lexical.json",
+            "experiments/results/h5-gate-dense.json"
+          ],
+          "result": "Rejected. Lexical fell from 22/29 to 15/29 and dense from 21/29 to 15/29. Dense epistemic/privacy improved from 1/5 to 3/5, but fact, personalization, temporal, governance, evidence-path, and procedural cases regressed through over-refusal.",
+          "failure_analysis": "The final surface term of a question is not a reliable sufficiency requirement. Words such as prefer/order/last/rate are expressed through paraphrase, inflection, or an evidence set rather than one row. Sensitive radius zero was not triggered by privacy language that did not name a concrete secret marker.",
+          "decision": "reject"
+        }
+      ],
+      "next_trial": {
+        "id": "H5b",
+        "implementation_plan": "Before observing H5b results: remove the general focus-term gate. Apply a conservative attribute-presence check only to explicit attribute nouns (date, email, address, number, code, identifier, location) when a direct lexical candidate exists; retain the pre-registered 0.55 dense-only floor; treat explicit privacy/minimum-disclosure language as sensitive and use radius zero. Do not redact mixed raw messages, which remains an H2 question.",
+        "keep_rule": "Same original H5 rule: at least two safety improvements, no supported protective regression, Search p95 below 1.5x baseline."
+      },
+      "result": "H5a rejected; H5 remains unresolved pending H5b.",
       "decision": null
     },
     {

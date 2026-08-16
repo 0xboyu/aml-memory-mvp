@@ -204,6 +204,21 @@ def semantic_terms(value: str, limit: int = 96) -> list[str]:
     return list(ordered)[:limit]
 
 
+def question_focus_term(value: str) -> str | None:
+    """Return the final non-scaffolding requirement from the main question clause."""
+    primary_clause = re.split(r"[?？]", value, maxsplit=1)[0]
+    generic_actions = {
+        "answer", "appropriate", "evidence", "find", "give", "handle", "handled",
+        "happen", "happened", "know", "now", "please", "request", "return", "tell",
+        "use", "used", "应该", "如何", "回答", "返回", "现在",
+    }
+    terms = [
+        term for term in informative_terms(primary_clause, limit=64)
+        if term not in generic_actions
+    ]
+    return terms[-1] if terms else None
+
+
 def make_search_text(content: str, annotations: str = "") -> str:
     terms = retrieval_terms(f"{content}\n{annotations}")
     return " ".join(terms)

@@ -114,6 +114,7 @@ def evaluate(args: argparse.Namespace) -> dict:
             candidate_limit=args.candidate_limit,
             dense_mode=args.dense_mode,
             dense_cache_dir=args.dense_cache_dir,
+            evidence_gate=args.evidence_gate,
         )
         service = MemoryService(settings)
         service.initialize()
@@ -177,6 +178,7 @@ def evaluate(args: argparse.Namespace) -> dict:
             "dense_mode": args.dense_mode,
             "candidate_limit": args.candidate_limit,
             "llm_mode": "off",
+            "evidence_gate": args.evidence_gate,
             "cases": str(args.cases),
         },
         "summary": {
@@ -211,6 +213,7 @@ def main() -> None:
     parser.add_argument("--dense-mode", choices=("off", "best_effort", "required"), default="off")
     parser.add_argument("--dense-cache-dir", type=Path, default=Path("data/fastembed-cache"))
     parser.add_argument("--candidate-limit", type=int, default=400)
+    parser.add_argument("--evidence-gate", choices=("off", "deterministic"), default="off")
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     report = evaluate(args)
