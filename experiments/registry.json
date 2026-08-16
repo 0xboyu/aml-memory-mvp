@@ -119,7 +119,7 @@
           "experiments/results/h3-baseline-dense.json"
         ]
       },
-      "next_trial": {
+      "completed_trial": {
         "id": "H3a",
         "implementation_plan": "Before H3 implementation: extract only explicit capitalized entity phrases from the query and already-retrieved raw candidates; build a query-local hypergraph where each raw memory_id is an auditable edge connecting co-mentioned entities; retain rows reachable from a query entity and render validated path rows without adjacency expansion. If the query or candidates expose no entity graph, fall back unchanged. Do not issue another retrieval pass or synthesize an edge.",
         "ablation_plan": "Compare connectivity filtering alone with adjacency suppression alone, then their combination. Connectivity must fix an invalid/missing-path case; adjacency suppression must independently prevent a same-session unvalidated neighbor in a focused unit case.",
@@ -127,9 +127,19 @@
       },
       "supplemental_baseline_result": "With H1/H2/H5 retained and H3 absent, lexical and dense both passed 0/2. The same-session case leaked Carol/Oslo through context expansion; the explicit-alias case also returned the disconnected distractor.",
       "keep_rule": "Keep if an invalid or ambiguous path case improves while valid two-hop recall and protective cases do not regress.",
-      "status": "preregistered",
-      "result": null,
-      "decision": null
+      "reports": [
+        "experiments/results/h3-connectivity-lexical.json",
+        "experiments/results/h3-adjacency-lexical.json",
+        "experiments/results/h3-combined-lexical.json",
+        "experiments/results/h3-combined-dense.json",
+        "experiments/results/h3-combined-original-lexical.json",
+        "experiments/results/h3-combined-original-dense.json"
+      ],
+      "ablation_result": "Connectivity alone improved the supplement from 0/2 to 1/2 and fixed the explicit-alias path while rejecting its disconnected distractor. Adjacency suppression alone stayed 0/2, so its preregistered standalone criterion failed. However, the preplanned combined-minus-connectivity comparison is causal: connectivity still failed the same-session case through radius expansion, while connectivity plus radius-zero reached 2/2. Radius-zero is therefore retained only conditionally after a validated path, not as a general component.",
+      "result": "Combined H3a improved original evidence_path from 2/4 to 4/4 and overall from H2's 26/29 to 28/29 in both lexical and dense. Valid two-hop, explicit alias, and already-passing three-hop evidence remained present. An initial procedural regression was traced to generic multihop routing; excluding rule/workflow/empirical modes restored all four procedural cases before final measurement. Supplemental Search p95 changed from 28.203 to 27.852 ms lexical and 38.147 to 37.208 ms dense; original p95 was 21.518 ms lexical and 28.532 ms dense.",
+      "complexity": "No schema, dependency, model, retrieval iteration, or external call. Relative to the H3 baseline: config +10, service +43/-1, text +20, harness +7. Every graph edge is a returned raw memory_id; explicit co-mention is the only alias mechanism, and no detected query entity means exact fallback to the prior pipeline.",
+      "decision": "keep raw-ID entity connectivity and conditional radius-zero after validation; never apply path filtering to rule, workflow, or empirical routes",
+      "status": "supported"
     },
     {
       "id": "H4",

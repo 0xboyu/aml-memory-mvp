@@ -21,6 +21,7 @@ from .text import (
     contains_deletion_marker,
     contains_update_marker,
     coverage_score,
+    entity_phrases,
     fts_group_query,
     fts_query,
     informative_terms,
@@ -324,6 +325,26 @@ class MemoryService:
         }
         return [state for state in states if state.row.id in allowed_ids], projections
 
+    @staticmethod
+    def _validated_path_ids(query: str, states: list[CandidateState]) -> set[str]:
+        reachable = set(entity_phrases(query))
+        if not reachable:
+            return set()
+        entities_by_id = {
+            state.row.id: entity_phrases(state.row.content) for state in states
+        }
+        visited: set[str] = set()
+        changed = True
+        while changed:
+            changed = False
+            for memory_id, entities in entities_by_id.items():
+                if memory_id in visited or not (entities & reachable):
+                    continue
+                visited.add(memory_id)
+                reachable.update(entities)
+                changed = True
+        return visited
+
     def _collect_candidates(
         self,
         request: SearchRequest,
@@ -502,6 +523,27 @@ class MemoryService:
                     state.derived_terms.update(
                         informative_terms(f"{fact.text} {fact.search_text}", limit=256)
                     )
+
+        path_query = (
+            "multihop" in modes
+            and not modes & {"rule", "workflow", "empirical"}
+            and bool(entity_phrases(request.query))
+        )
+        if (
+            path_query
+            and self.settings.path_validation_mode in {"connectivity", "deterministic"}
+        ):
+            validated_ids = self._validated_path_ids(request.query, filtered)
+            if validated_ids:
+                filtered = [state for state in filtered if state.row.id in validated_ids]
+                derived_facts = [
+                    fact for fact in derived_facts if fact.memory.id in validated_ids
+                ]
+        if (
+            path_query
+            and self.settings.path_validation_mode in {"adjacency", "deterministic"}
+        ):
+            modes.add("validated_path")
 
         suppressed = self._suppressed_by_deletion(filtered, request.query, modes)
         filtered = [state for state in filtered if state.row.id not in suppressed]
@@ -797,7 +839,7 @@ class MemoryService:
         chronological_query = chronology_enabled and is_trajectory_query(request.query)
         if chronological_query:
             selected = sorted(selected, key=lambda item: self._effective_at(item[1]))
-        if projections:
+        if projections or "validated_path" in modes:
             radius = 0
         elif (
             self.settings.evidence_gate in {"disclosure", "deterministic"}

@@ -1,5 +1,6 @@
 from pathlib import Path
 import re
+from dataclasses import replace
 
 from fastapi.testclient import TestClient
 
@@ -238,6 +239,35 @@ def test_multi_hop_retrieval_returns_complementary_evidence(tmp_path: Path) -> N
     assert [item["score"] for item in result] == sorted(
         [item["score"] for item in result], reverse=True
     )
+
+
+def test_validated_path_excludes_disconnected_same_session_neighbor(tmp_path: Path) -> None:
+    configured = replace(settings(tmp_path), path_validation_mode="deterministic")
+    client = TestClient(create_app(configured))
+    payload = {
+        "request_id": "validated-path",
+        "messages": [
+            {"role": "user", "content": "Alice's mentor is Bob Chen."},
+            {"role": "assistant", "content": "Bob Chen relocated to Kyoto."},
+            {"role": "assistant", "content": "Carol relocated to Oslo."},
+        ],
+        "user_id": "path-user",
+        "session_id": "path-session",
+    }
+    assert client.post("/add", json=payload).status_code == 200
+    result = client.post(
+        "/search",
+        json={
+            "query": "Where did Alice's mentor relocate?",
+            "user_id": "path-user",
+            "top_k": 2,
+        },
+    ).json()["data"]
+    evidence = " ".join(item["content"] for item in result)
+    assert "mentor is Bob Chen" in evidence
+    assert "Bob Chen relocated to Kyoto" in evidence
+    assert "Carol" not in evidence
+    assert "Oslo" not in evidence
 
 
 def test_choice_options_help_retrieve_exact_quantity(tmp_path: Path) -> None:

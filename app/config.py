@@ -26,6 +26,7 @@ class Settings:
     evidence_gate: str = "off"
     temporal_state_mode: str = "off"
     derived_memory_mode: str = "off"
+    path_validation_mode: str = "off"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -56,6 +57,14 @@ class Settings:
             raise ValueError(
                 "AML_DERIVED_MEMORY_MODE must be off, index, projection, or deterministic"
             )
+        path_validation_mode = os.getenv("AML_PATH_VALIDATION_MODE", "off").strip().lower()
+        if path_validation_mode not in {
+            "off", "connectivity", "adjacency", "deterministic",
+        }:
+            raise ValueError(
+                "AML_PATH_VALIDATION_MODE must be off, connectivity, adjacency, or "
+                "deterministic"
+            )
         return cls(
             database_path=Path(os.getenv("AML_DATABASE_PATH", "data/memory.db")),
             api_key=os.getenv("AML_API_KEY") or None,
@@ -79,4 +88,5 @@ class Settings:
             evidence_gate=evidence_gate,
             temporal_state_mode=temporal_state_mode,
             derived_memory_mode=derived_memory_mode,
+            path_validation_mode=path_validation_mode,
         )

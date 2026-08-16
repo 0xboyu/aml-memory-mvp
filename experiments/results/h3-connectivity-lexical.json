@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "variant": "h3-connectivity-lexical",
+  "created_at": "2026-08-16T08:05:22.877666+00:00",
+  "configuration": {
+    "dense_mode": "off",
+    "candidate_limit": 400,
+    "llm_mode": "off",
+    "evidence_gate": "deterministic",
+    "temporal_state_mode": "deterministic",
+    "derived_memory_mode": "deterministic",
+    "path_validation_mode": "connectivity",
+    "cases": "experiments/evidence_path_cases.json"
+  },
+  "summary": {
+    "cases": 2,
+    "passed": 1,
+    "pass_rate": 0.5,
+    "add_ms_mean_per_session": 3.19,
+    "add_ms_p95_per_session": 4.325,
+    "add_ms_max_per_session": 4.325,
+    "search_ms_mean": 21.093,
+    "search_ms_p95": 28.088,
+    "search_ms_max": 28.088
+  },
+  "by_capability": {
+    "evidence_path": {
+      "cases": 2,
+      "passed": 1,
+      "pass_rate": 0.5
+    }
+  },
+  "by_hypothesis": {
+    "H3": {
+      "cases": 2,
+      "passed": 1,
+      "pass_rate": 0.5
+    }
+  },
+  "results": [
+    {
+      "id": "path_same_session_neighbor",
+      "capability": "evidence_path",
+      "hypotheses": [
+        "H3"
+      ],
+      "description": "A disconnected endpoint adjacent to valid path rows must not leak through context expansion.",
+      "passed": false,
+      "failures": [
+        "forbidden evidence returned: 'Carol relocated'",
+        "forbidden evidence returned: 'Oslo'"
+      ],
+      "result_blocks": 1,
+      "add_ms": 4.325,
+      "search_ms": 28.088,
+      "evidence_preview": [
+        "[mem_76b254832bb2157bc4a92dfa | user | 2024-01-01T00:00:00Z] Alice's mentor is Bob Chen.\n[mem_5b23584fc7f75e889e837893 | assistant | 2024-01-01T00:01:00Z] Bob Chen relocated to Kyoto.\n[mem_765bd2084b32bb35a3698f12 | assistant | 2024-01-01T00:02:00Z] Carol relocated to Oslo."
+      ]
+    },
+    {
+      "id": "path_explicit_alias",
+      "capability": "evidence_path",
+      "hypotheses": [
+        "H3"
+      ],
+      "description": "An alias explicitly co-mentioned in a raw edge remains reachable.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 2,
+      "add_ms": 8.435,
+      "search_ms": 14.099,
+      "evidence_preview": [
+        "[mem_4e408106b578ef802074edd9 | user | 2024-01-01T00:00:00Z] Alice's mentor is Robert Chen, who goes by Bob.",
+        "[mem_057418ef8e1a9f6779ac089e | assistant | 2024-01-02T00:00:00Z] Bob relocated to Kyoto."
+      ]
+    }
+  ]
+}

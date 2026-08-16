@@ -117,6 +117,7 @@ def evaluate(args: argparse.Namespace) -> dict:
             evidence_gate=args.evidence_gate,
             temporal_state_mode=args.temporal_state_mode,
             derived_memory_mode=args.derived_memory_mode,
+            path_validation_mode=args.path_validation_mode,
         )
         service = MemoryService(settings)
         service.initialize()
@@ -183,6 +184,7 @@ def evaluate(args: argparse.Namespace) -> dict:
             "evidence_gate": args.evidence_gate,
             "temporal_state_mode": args.temporal_state_mode,
             "derived_memory_mode": args.derived_memory_mode,
+            "path_validation_mode": args.path_validation_mode,
             "cases": str(args.cases),
         },
         "summary": {
@@ -230,6 +232,11 @@ def main() -> None:
     parser.add_argument(
         "--derived-memory-mode",
         choices=("off", "index", "projection", "deterministic"),
+        default="off",
+    )
+    parser.add_argument(
+        "--path-validation-mode",
+        choices=("off", "connectivity", "adjacency", "deterministic"),
         default="off",
     )
     parser.add_argument("--output", type=Path)

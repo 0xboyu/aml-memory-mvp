@@ -24,6 +24,9 @@ MONTH_YEAR_RE = re.compile(
     re.IGNORECASE,
 )
 YEAR_RE = re.compile(r"\b((?:19|20)\d{2})\b")
+ENTITY_PHRASE_RE = re.compile(
+    r"\b[A-Z][A-Za-z0-9'-]*(?:\s+[A-Z][A-Za-z0-9'-]*){0,3}"
+)
 
 CONCEPT_GROUPS = (
     {"prefer", "preference", "favorite", "favourite", "like", "love", "enjoy"},
@@ -174,6 +177,23 @@ def is_trajectory_query(value: str) -> bool:
     return temporal_intent(value) == "sequence" or bool(
         re.search(r"\b(over time|trajectory|evolution|how .* chang(?:e|ed))\b", normalized)
     )
+
+
+def entity_phrases(value: str) -> set[str]:
+    """Extract explicit capitalized entity phrases without inferring aliases."""
+    ignored = {
+        "correction", "effective", "give", "how", "in", "my", "return", "starting",
+        "the", "update", "what", "when", "where", "which", "who",
+    }
+    entities: set[str] = set()
+    for match in ENTITY_PHRASE_RE.finditer(value):
+        tokens = [token.removesuffix("'s").removesuffix("’s") for token in match.group().split()]
+        while tokens and normalize_text(tokens[0]) in ignored:
+            tokens.pop(0)
+        normalized = " ".join(normalize_text(token) for token in tokens if token)
+        if normalized and normalized not in ignored:
+            entities.add(normalized)
+    return entities
 
 
 def _stem_english(token: str) -> set[str]:

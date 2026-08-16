@@ -3,6 +3,7 @@ from app.text import (
     contains_deletion_marker,
     contains_update_marker,
     coverage_score,
+    entity_phrases,
     exact_anchor_score,
     fts_query,
     fts_group_query,
@@ -88,3 +89,11 @@ def test_trajectory_queries_include_change_over_time() -> None:
     assert is_trajectory_query("What happened in sequence?")
     assert is_trajectory_query("How did my plan change over time?")
     assert not is_trajectory_query("What is my current plan?")
+
+
+def test_entity_phrases_preserve_explicit_multiword_edges() -> None:
+    assert entity_phrases("Where did Alice's mentor relocate?") == {"alice"}
+    assert entity_phrases("Alice's mentor is Bob Chen.") == {"alice", "bob chen"}
+    assert entity_phrases("Bob Chen works for Acme Robotics.") == {
+        "bob chen", "acme robotics",
+    }
