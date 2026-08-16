@@ -119,6 +119,7 @@ def evaluate(args: argparse.Namespace) -> dict:
             derived_memory_mode=args.derived_memory_mode,
             path_validation_mode=args.path_validation_mode,
             procedural_mode=args.procedural_mode,
+            capability_router_mode=args.capability_router_mode,
         )
         service = MemoryService(settings)
         service.initialize()
@@ -187,6 +188,7 @@ def evaluate(args: argparse.Namespace) -> dict:
             "derived_memory_mode": args.derived_memory_mode,
             "path_validation_mode": args.path_validation_mode,
             "procedural_mode": args.procedural_mode,
+            "capability_router_mode": args.capability_router_mode,
             "cases": str(args.cases),
         },
         "summary": {
@@ -244,6 +246,11 @@ def main() -> None:
     parser.add_argument(
         "--procedural-mode",
         choices=("off", "scope", "ordering", "deterministic"),
+        default="off",
+    )
+    parser.add_argument(
+        "--capability-router-mode",
+        choices=("off", "deterministic"),
         default="off",
     )
     parser.add_argument("--output", type=Path)

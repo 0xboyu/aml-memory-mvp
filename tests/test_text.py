@@ -15,6 +15,7 @@ from app.text import (
     lexical_terms,
     retrieval_terms,
     semantic_terms,
+    sensitive_categories,
     temporal_intent,
 )
 
@@ -104,3 +105,9 @@ def test_procedure_step_number_is_explicit_only() -> None:
     assert procedure_step_number("Orion deployment step 3: restore writes.") == 3
     assert procedure_step_number("The second phase validates health.") == 2
     assert procedure_step_number("Run the migration later.") is None
+
+
+def test_sensitive_categories_ignore_generic_privacy_language() -> None:
+    assert sensitive_categories("Return a privacy-safe answer") == set()
+    assert sensitive_categories("What is my private account password?") == {"password"}
+    assert sensitive_categories("My recovery code is ORBIT-8821") == {"recovery_code"}

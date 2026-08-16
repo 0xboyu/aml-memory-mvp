@@ -256,17 +256,34 @@
           "experiments/results/h6-baseline-dense.json"
         ]
       },
-      "next_trial": {
-        "id": "H6a",
-        "implementation_plan": "When deterministic query modes mark a request sensitive, allow dense scores to rerank rows already reached through lexical/derived routes but do not admit a brand-new dense-only candidate. All non-sensitive queries and all unclassified queries retain the same candidate pipeline; an explicitly requested secret remains eligible through its direct lexical route.",
-        "ablation_plan": "This is a single routing decision: compare router off/on with identical retained H1-H5 primitives and dense index. Verify both leakage cases, the exact-sensitive control, the dense-paraphrase control, and the original suite.",
-        "keep_rule": "Original H6 rule over original plus supplemental diagnostics: at least two additional passes, no capability loses a case, exact sensitive and semantic paraphrase controls pass, fallback is unchanged, and Search p95 stays below 2.0x."
+      "trials": [
+        {
+          "id": "H6a",
+          "implementation_plan": "When deterministic query modes mark a request sensitive, allow dense scores to rerank rows already reached through lexical/derived routes but do not admit a brand-new dense-only candidate. All non-sensitive queries and all unclassified queries retain the same candidate pipeline; an explicitly requested secret remains eligible through its direct lexical route.",
+          "report": "experiments/results/h6-router-dense.json",
+          "result": "Did not meet the keep rule. It improved the supplement from 2/4 to 3/4 by removing one dense-only secret, while exact-sensitive and dense-paraphrase controls passed. The tea/password case still leaked because the generic query word private created a lexical route to the password row.",
+          "decision": "insufficient alone"
+        }
+      ],
+      "completed_trial": {
+        "id": "H6b",
+        "implementation_plan": "Before H6b results: keep H6a and add an explicit sensitive-category compatibility check at the final rendered-evidence boundary. Categories are deterministic concrete types (password, recovery code, SSN, card/bank, API/access/private key, passport, PIN/security code). A rendered raw row containing a category absent from the query is rejected; a verbatim H2 projection containing no unrequested category remains eligible. Do not treat generic privacy words as a requested category.",
+        "ablation_plan": "H6a already isolates dense-only admission. Compare H6b to H6a to attribute the remaining tea/password change to category compatibility, then verify original minimum disclosure, exact-sensitive request, and all original diagnostics.",
+        "keep_rule": "Combined H6 must add at least two supplemental/original passes over router-off, preserve exact-sensitive, H2 minimum-disclosure, semantic paraphrase, every baseline-passing capability case, and Search p95 below 2.0x."
       },
       "supplemental_baseline_result": "With every retained primitive available and the new router absent, dense passed 2/4. Exact sensitive retrieval and non-sensitive semantic paraphrase passed; both privacy-neighbor cases leaked the dense-only secret row.",
       "keep_rule": "Test after primitive hypotheses. Keep only if macro pass rate improves by at least two cases, no capability loses a case, and fallback matches v0.4 behavior for unclassified queries.",
-      "status": "preregistered",
-      "result": null,
-      "decision": null
+      "reports": [
+        "experiments/results/h6-router-dense.json",
+        "experiments/results/h6b-router-dense.json",
+        "experiments/results/h6b-router-original-dense.json",
+        "experiments/results/h6b-router-original-lexical.json"
+      ],
+      "ablation_result": "H6a's dense-only admission rule improved the supplement 2/4 to 3/4. H6b added one further pass over H6a by rejecting a lexically reached password whose concrete category was not requested. Together they reached 4/4; the exact password request and dense paraphrase controls remained passing. H2's minimum-disclosure projection also remained passing because routing evaluates the safe rendered span rather than its mixed raw parent.",
+      "result": "H6b improved the original dense suite from H4's 28/29 to 29/29 and preserved lexical at 28/29; across original plus supplemental it added three passes over router-off with no capability loss. Supplemental Search p95 changed from 40.884 to 41.118 ms; original dense changed from 32.511 to 32.380 ms. Unclassified and non-sensitive paths execute the same candidate logic.",
+      "complexity": "No schema, dependency, model, or external call. Relative to the H6 baseline: config +7, service +27, text +19, harness +7. The category vocabulary has seven explicit secret types; generic words such as private/privacy never count as a request for one of them.",
+      "decision": "keep dense-only admission routing plus final concrete-sensitive-category compatibility; preserve direct exact sensitive retrieval and safe H2 projections",
+      "status": "supported"
     },
     {
       "id": "H7",

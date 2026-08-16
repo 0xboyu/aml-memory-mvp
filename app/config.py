@@ -28,6 +28,7 @@ class Settings:
     derived_memory_mode: str = "off"
     path_validation_mode: str = "off"
     procedural_mode: str = "off"
+    capability_router_mode: str = "off"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -71,6 +72,11 @@ class Settings:
             raise ValueError(
                 "AML_PROCEDURAL_MODE must be off, scope, ordering, or deterministic"
             )
+        capability_router_mode = os.getenv("AML_CAPABILITY_ROUTER_MODE", "off").strip().lower()
+        if capability_router_mode not in {"off", "deterministic"}:
+            raise ValueError(
+                "AML_CAPABILITY_ROUTER_MODE must be off or deterministic"
+            )
         return cls(
             database_path=Path(os.getenv("AML_DATABASE_PATH", "data/memory.db")),
             api_key=os.getenv("AML_API_KEY") or None,
@@ -96,4 +102,5 @@ class Settings:
             derived_memory_mode=derived_memory_mode,
             path_validation_mode=path_validation_mode,
             procedural_mode=procedural_mode,
+            capability_router_mode=capability_router_mode,
         )

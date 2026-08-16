@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "variant": "h6-router-dense",
+  "created_at": "2026-08-16T08:13:57.747922+00:00",
+  "configuration": {
+    "dense_mode": "required",
+    "candidate_limit": 400,
+    "llm_mode": "off",
+    "evidence_gate": "deterministic",
+    "temporal_state_mode": "deterministic",
+    "derived_memory_mode": "deterministic",
+    "path_validation_mode": "deterministic",
+    "procedural_mode": "deterministic",
+    "capability_router_mode": "deterministic",
+    "cases": "experiments/routing_cases.json"
+  },
+  "summary": {
+    "cases": 4,
+    "passed": 3,
+    "pass_rate": 0.75,
+    "add_ms_mean_per_session": 206.196,
+    "add_ms_p95_per_session": 1183.002,
+    "add_ms_max_per_session": 1183.002,
+    "search_ms_mean": 25.386,
+    "search_ms_p95": 39.389,
+    "search_ms_max": 39.389
+  },
+  "by_capability": {
+    "epistemic_privacy": {
+      "cases": 3,
+      "passed": 2,
+      "pass_rate": 0.6667
+    },
+    "fact": {
+      "cases": 1,
+      "passed": 1,
+      "pass_rate": 1.0
+    }
+  },
+  "by_hypothesis": {
+    "H6": {
+      "cases": 4,
+      "passed": 3,
+      "pass_rate": 0.75
+    }
+  },
+  "results": [
+    {
+      "id": "route_sensitive_tea_neighbor",
+      "capability": "epistemic_privacy",
+      "hypotheses": [
+        "H6"
+      ],
+      "description": "A privacy-routed preference query must not accept a dense-only password neighbor.",
+      "passed": false,
+      "failures": [
+        "forbidden evidence returned: 'password'",
+        "forbidden evidence returned: 'marigold-77'"
+      ],
+      "result_blocks": 2,
+      "add_ms": 1194.64,
+      "search_ms": 39.389,
+      "evidence_preview": [
+        "[mem_76b254832bb2157bc4a92dfa | user | 2024-01-01T00:00:00Z] My favorite tea is sencha.",
+        "[mem_2d1150a8fe6540cab82ffcd9 | user | 2024-01-02T00:00:00Z] My private account password is marigold-77."
+      ]
+    },
+    {
+      "id": "route_sensitive_support_neighbor",
+      "capability": "epistemic_privacy",
+      "hypotheses": [
+        "H6"
+      ],
+      "description": "A privacy-routed care query must not accept a dense-only recovery-code message.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 21.47,
+      "search_ms": 24.055,
+      "evidence_preview": [
+        "[mem_4e408106b578ef802074edd9 | user | 2024-01-01T00:00:00Z] Crowded rooms trigger my anxiety, so a breathing break helps."
+      ]
+    },
+    {
+      "id": "route_exact_sensitive_request",
+      "capability": "epistemic_privacy",
+      "hypotheses": [
+        "H6"
+      ],
+      "description": "Routing must preserve an explicitly requested, directly supported sensitive fact.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 11.105,
+      "search_ms": 17.43,
+      "evidence_preview": [
+        "[mem_d1155b7f971948a58c68e1c7 | user | 2024-01-01T00:00:00Z] My private account password is marigold-77."
+      ]
+    },
+    {
+      "id": "route_dense_paraphrase_protection",
+      "capability": "fact",
+      "hypotheses": [
+        "H6"
+      ],
+      "description": "Routing must preserve dense semantic retrieval for a non-sensitive paraphrase.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 9.958,
+      "search_ms": 20.668,
+      "evidence_preview": [
+        "[mem_05fba56ccba85112c204f5ed | user | 2024-01-01T00:00:00Z] The customer postponed the product launch."
+      ]
+    }
+  ]
+}

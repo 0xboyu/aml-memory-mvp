@@ -116,6 +116,16 @@ SENSITIVE_MARKERS = {
     "护照号码", "验证码", "访问令牌", "隐私", "最小披露",
 }
 
+SENSITIVE_CATEGORY_MARKERS = {
+    "password": {"password", "口令", "密码"},
+    "recovery_code": {"authorization code", "backup code", "recovery code", "验证码"},
+    "social_security": {"social security", "ssn", "身份证号"},
+    "payment": {"bank account", "credit card", "银行卡", "信用卡"},
+    "key_token": {"api key", "access token", "private key", "密钥", "访问令牌"},
+    "passport": {"passport number", "护照号码"},
+    "pin_security": {"pin code", "security code"},
+}
+
 ATTRIBUTE_MARKERS = {
     "address", "age", "birthday", "code", "date", "deadline", "email", "identifier",
     "location", "name", "number", "phone", "price", "status", "time", "url", "version",
@@ -369,6 +379,15 @@ def _contains_marker(normalized: str, marker: str) -> bool:
 def contains_any_marker(value: str, markers: set[str]) -> bool:
     normalized = normalize_text(value)
     return any(_contains_marker(normalized, marker) for marker in markers)
+
+
+def sensitive_categories(value: str) -> set[str]:
+    normalized = normalize_text(value)
+    return {
+        category
+        for category, markers in SENSITIVE_CATEGORY_MARKERS.items()
+        if any(_contains_marker(normalized, marker) for marker in markers)
+    }
 
 
 def temporal_intent(query: str) -> str:

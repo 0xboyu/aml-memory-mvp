@@ -34,6 +34,7 @@ from .text import (
     question_attribute_terms,
     retrieval_terms,
     semantic_terms,
+    sensitive_categories,
     temporal_intent,
     topic_terms,
 )
@@ -502,6 +503,12 @@ class MemoryService:
             dense_query += "\nOptions: " + " | ".join(request.options)
         dense_hits = self._dense_hits(request.user_id, dense_query)
         for rank, (row, similarity) in enumerate(dense_hits):
+            if (
+                self.settings.capability_router_mode == "deterministic"
+                and "sensitive" in modes
+                and row.id not in states
+            ):
+                continue
             state = states.setdefault(row.id, CandidateState(row=row))
             state.rrf_score += 1.10 / (self.settings.rrf_k + rank + 1)
             state.channels.add("dense")
@@ -601,6 +608,26 @@ class MemoryService:
             request.query,
             modes,
         )
+        if (
+            self.settings.capability_router_mode == "deterministic"
+            and "sensitive" in modes
+        ):
+            requested_categories = sensitive_categories(request.query)
+            routed: list[CandidateState] = []
+            for state in filtered:
+                rendered_parts = projections.get(state.row.id, [state.row.content])
+                disclosed_categories: set[str] = set()
+                for part in rendered_parts:
+                    disclosed_categories.update(sensitive_categories(part))
+                if not disclosed_categories or disclosed_categories & requested_categories:
+                    routed.append(state)
+            filtered = routed
+            routed_ids = {state.row.id for state in filtered}
+            projections = {
+                memory_id: excerpts
+                for memory_id, excerpts in projections.items()
+                if memory_id in routed_ids
+            }
         return (
             filtered,
             query_terms,
