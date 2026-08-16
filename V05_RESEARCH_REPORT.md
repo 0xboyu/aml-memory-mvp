@@ -143,16 +143,16 @@ router can selectively activate it after broader route-specific validation.
 - Dependency check, Python compilation, JSON validation, and `git diff --check`
   passed.
 - Real Uvicorn Health/Add/Search smoke passed with the release defaults.
-- Docker CLI is not installed on this host, so no local Docker build is claimed;
-  GitHub Actions Docker CI remains the final publication gate.
+- Docker CLI is not installed on this host, so no local Docker build is claimed.
+  GitHub Actions PR #2 independently passed Docker build, run, health, and
+  Add/Search smoke on Ubuntu.
 
 ## Evaluation recommendation
 
-The local release gates and final full-public H6 comparison pass. After GitHub
-Docker CI succeeds, v0.5 merits one official Light evaluation. Do not spend a
-Full slot unless Light improves capability balance without a material
-fact-recall or latency regression. Keep v0.4 as the rollback/reference
-submission.
+The local release gates, final full-public H6 comparison, and GitHub Docker CI
+pass. v0.5 therefore merits one official Light evaluation. Do not spend a Full
+slot unless Light improves capability balance without a material fact-recall or
+latency regression. Keep v0.4 as the rollback/reference submission.
 
 ## Limits
 

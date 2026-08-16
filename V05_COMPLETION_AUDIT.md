@@ -18,8 +18,9 @@ This audit maps every explicit project deliverable to current-state evidence.
 | Benchmark integrity | Public file URL/hash recorded; dataset remained in `/tmp`; answer labels excluded from ranking; no hidden AML data used | Proven |
 | Relevant tests/diagnostics | 48/48 tests, 86% app coverage, dependency/compile/JSON/diff checks, Uvicorn Health/Add/Search smoke | Proven locally |
 | Official evaluation recommendation | One Light only after Docker CI; Full only if Light improves capability balance without material regression | Proven |
-| Docker deployment validation | Host lacks Docker CLI; GitHub Actions Docker CI requires the branch to be pushed | Pending external publication |
-| Remote preservation / draft PR | Local commit exists; GitHub App is connected, but terminal `gh` token is invalid, so the branch is not pushed | Pending authentication |
+| Docker deployment validation | GitHub Actions PR #2 passed Docker build, run, health, and Add/Search smoke on Ubuntu | Proven |
+| Remote preservation / draft PR | Branch `codex/v0.5-research` is pushed at the audited commit lineage; draft PR #2 targets frozen `codex/v0.4` | Proven |
 
-The research and local engineering objective is complete. Publication and Docker
-CI are not claimed complete until terminal GitHub authentication is restored.
+The research, engineering, remote preservation, and deployment-validation
+objective is complete. PR #2 remains draft by design, and no official AML Light
+or Full evaluation has been consumed.
