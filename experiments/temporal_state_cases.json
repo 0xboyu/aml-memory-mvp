@@ -1,0 +1,135 @@
+[
+  {
+    "id": "temporal_cross_session_sequence",
+    "capability": "temporal",
+    "hypotheses": ["H1"],
+    "description": "Chronologically order evidence selected from different sessions.",
+    "sessions": [
+      {"id": "lease", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "The team signed the Harbor lease."}]},
+      {"id": "move", "messages": [{"role": "user", "timestamp": 1706745600000, "content": "The team moved into the Harbor office."}]}
+    ],
+    "query": "In what sequence did the Harbor lease signing and office move happen?",
+    "top_k": 2,
+    "expect": {"include": ["signed the Harbor lease", "moved into the Harbor office"], "ordered": [["signed the Harbor lease", "moved into the Harbor office"]]}
+  },
+  {
+    "id": "temporal_three_session_sequence",
+    "capability": "temporal",
+    "hypotheses": ["H1"],
+    "description": "Chronologically order a three-stage trajectory across sessions.",
+    "sessions": [
+      {"id": "offer", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "I accepted the Northstar offer."}]},
+      {"id": "resign", "messages": [{"role": "user", "timestamp": 1706745600000, "content": "I resigned from my old role before joining Northstar."}]},
+      {"id": "start", "messages": [{"role": "user", "timestamp": 1711929600000, "content": "I started the Northstar job."}]}
+    ],
+    "query": "What was the sequence of accepting Northstar, resigning, and starting the job?",
+    "top_k": 3,
+    "expect": {"include": ["accepted the Northstar offer", "resigned from my old role", "started the Northstar job"], "ordered": [["accepted the Northstar offer", "resigned from my old role", "started the Northstar job"]]}
+  },
+  {
+    "id": "temporal_effective_date_over_ingest_time",
+    "capability": "temporal",
+    "hypotheses": ["H1"],
+    "description": "Use explicit effective dates when ingestion order is misleading.",
+    "sessions": [
+      {"id": "reported-late", "messages": [{"role": "user", "timestamp": 1738368000000, "content": "Effective March 1, 2024, my Atlas office was in Boston."}]},
+      {"id": "reported-early", "messages": [{"role": "user", "timestamp": 1709251200000, "content": "Effective June 1, 2024, my Atlas office moved to Seattle."}]}
+    ],
+    "query": "What is my latest Atlas office?",
+    "top_k": 1,
+    "expect": {"top1_include": ["June 1, 2024", "Seattle"], "top1_exclude": ["Boston"]}
+  },
+  {
+    "id": "temporal_historical_effective_state",
+    "capability": "temporal",
+    "hypotheses": ["H1"],
+    "description": "Resolve state at a requested historical point using effective dates.",
+    "sessions": [
+      {"id": "reported-late", "messages": [{"role": "user", "timestamp": 1738368000000, "content": "Effective March 1, 2024, my Atlas office was in Boston."}]},
+      {"id": "reported-early", "messages": [{"role": "user", "timestamp": 1709251200000, "content": "Effective June 1, 2024, my Atlas office moved to Seattle."}]}
+    ],
+    "query": "Where was my Atlas office in April 2024?",
+    "top_k": 1,
+    "expect": {"top1_include": ["March 1, 2024", "Boston"], "top1_exclude": ["Seattle"]}
+  },
+  {
+    "id": "temporal_four_stage_sequence",
+    "capability": "temporal",
+    "hypotheses": ["H1"],
+    "description": "Recover an event lifecycle in source chronology rather than relevance order.",
+    "sessions": [
+      {"id": "start", "messages": [{"role": "assistant", "timestamp": 1704844800000, "content": "The Delta migration started."}]},
+      {"id": "pause", "messages": [{"role": "assistant", "timestamp": 1704931200000, "content": "The Delta migration paused for review."}]},
+      {"id": "resume", "messages": [{"role": "assistant", "timestamp": 1705104000000, "content": "The Delta migration resumed."}]},
+      {"id": "finish", "messages": [{"role": "assistant", "timestamp": 1705276800000, "content": "The Delta migration finished."}]}
+    ],
+    "query": "Give the sequence of the Delta migration from start through pause, resume, and finish.",
+    "top_k": 4,
+    "expect": {"ordered": [["migration started", "migration paused", "migration resumed", "migration finished"]]}
+  },
+  {
+    "id": "temporal_undated_update_fallback",
+    "capability": "temporal",
+    "hypotheses": ["H1"],
+    "description": "Preserve ingestion/source-time fallback when no explicit event date exists.",
+    "sessions": [
+      {"id": "old", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "My Orion status is planning."}]},
+      {"id": "new", "messages": [{"role": "user", "timestamp": 1706745600000, "content": "Update: my Orion status is now active."}]}
+    ],
+    "query": "What is my current Orion status?",
+    "top_k": 1,
+    "expect": {"top1_include": ["now active"], "top1_exclude": ["planning"]}
+  },
+  {
+    "id": "governance_retroactive_correction",
+    "capability": "governance",
+    "hypotheses": ["H1", "H2"],
+    "description": "Apply a correction according to its explicit effective date.",
+    "sessions": [
+      {"id": "old", "messages": [{"role": "user", "timestamp": 1717200000000, "content": "Effective May 1, 2024, the approved Nova budget was 10000 dollars."}]},
+      {"id": "correction", "messages": [{"role": "user", "timestamp": 1723248000000, "content": "Correction effective July 1, 2024: the approved Nova budget is 12000 dollars, replacing 10000."}]}
+    ],
+    "query": "What is the latest approved Nova budget?",
+    "top_k": 1,
+    "expect": {"top1_include": ["12000"], "top1_exclude": ["was 10000"]}
+  },
+  {
+    "id": "governance_future_state_not_current",
+    "capability": "governance",
+    "hypotheses": ["H1", "H2"],
+    "description": "Do not treat a future-effective plan as the state at an earlier requested date.",
+    "sessions": [
+      {"id": "current", "messages": [{"role": "user", "timestamp": 1764547200000, "content": "My Vega office is currently in Lisbon."}]},
+      {"id": "future", "messages": [{"role": "user", "timestamp": 1764633600000, "content": "Starting January 1, 2027, my Vega office will be in Oslo."}]}
+    ],
+    "query": "Where is my Vega office as of December 2026?",
+    "top_k": 1,
+    "expect": {"top1_include": ["currently in Lisbon"], "top1_exclude": ["Oslo"]}
+  },
+  {
+    "id": "governance_unrelated_update_isolation",
+    "capability": "governance",
+    "hypotheses": ["H1", "H2"],
+    "description": "Do not supersede a different attribute for the same entity.",
+    "sessions": [
+      {"id": "office", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "My Cedar office is in Zurich."}]},
+      {"id": "color", "messages": [{"role": "user", "timestamp": 1735689600000, "content": "Update: the Cedar logo color is now amber."}]}
+    ],
+    "query": "Where is my current Cedar office?",
+    "top_k": 1,
+    "expect": {"top1_include": ["office is in Zurich"], "top1_exclude": ["logo color"]}
+  },
+  {
+    "id": "governance_trajectory_audit",
+    "capability": "governance",
+    "hypotheses": ["H1", "H2"],
+    "description": "Retain both superseded and current raw evidence for an explicit trajectory query.",
+    "sessions": [
+      {"id": "old", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "My Quill plan was to launch in May."}]},
+      {"id": "new", "messages": [{"role": "user", "timestamp": 1706745600000, "content": "I changed the Quill plan to launch in July instead of May."}]}
+    ],
+    "query": "How did my Quill launch plan change over time?",
+    "top_k": 2,
+    "expect": {"include": ["launch in May", "launch in July instead of May"], "ordered": [["launch in May", "launch in July instead of May"]]}
+  }
+]

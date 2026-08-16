@@ -29,6 +29,22 @@
       "minimal_change": "Add deterministic normalized temporal/state records without changing dense, lexical, or bridge retrieval.",
       "primary_metrics": ["temporal diagnostic pass count", "governance current-state pass count"],
       "failure_checks": ["historical-query regression", "incorrect supersession", "missing/ambiguous date handling"],
+      "supplemental_diagnostic": {
+        "cases": "experiments/temporal_state_cases.json",
+        "sha256": "5c0b29f5179b62901a266f30e2d627d4d2d65dedc11a337f117ba072c50fb292",
+        "design": "Frozen before H1 implementation to avoid the ceiling in the original five temporal cases. It separates event/effective time from ingestion time, crosses session boundaries, tests future-effective state, unrelated-attribute isolation, undated fallback, and historical auditability.",
+        "baseline_reports": [
+          "experiments/results/h1-baseline-lexical.json",
+          "experiments/results/h1-baseline-dense.json"
+        ]
+      },
+      "next_trial": {
+        "id": "H1a",
+        "implementation_plan": "Before observing supplemental baselines: introduce a deterministic TemporalState view per raw candidate. Normalize unambiguous ISO or English month/day/year event/effective dates, otherwise fall back to source occurred_at; parse an explicit query as-of date; order sequence/trajectory evidence by effective time; for latest/current/point-in-time ranking, prefer the latest effective evidence not later than the requested point. Preserve raw rows and provenance, add no model call or persistent schema, and use v0.4 behavior when dates are missing or ambiguous.",
+        "ablation_plan": "Compare effective-time ranking without chronology rendering, chronology rendering without effective-time ranking, and their combination. Retain only components that independently improve a frozen H1 case without regressing original diagnostics.",
+        "keep_rule": "Original H1 rule across both original and supplemental diagnostics: improve at least two temporal/current-state cases in at least one retrieval configuration, preserve every corresponding baseline-passing protective and historical case, and keep Search p95 under 2.0x."
+      },
+      "supplemental_baseline_result": "With supported H5b enabled and H1 disabled, lexical and dense each passed 4/10: temporal 3/6 and governance 1/4. Both failed three ordering/effective-time cases and three current-state/audit cases. The trajectory-audit failure also exposed an H5b false positive: the generic phrase 'over time' was treated as a requested time attribute. That H5 interaction must be corrected independently and the H1 baseline rerun before causal comparison.",
       "keep_rule": "Keep only if at least two target cases improve, no protective case regresses, and Search p95 stays below 2.0x baseline.",
       "status": "preregistered",
       "result": null,
