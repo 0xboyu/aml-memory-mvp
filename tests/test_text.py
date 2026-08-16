@@ -7,6 +7,8 @@ from app.text import (
     fts_query,
     fts_group_query,
     informative_terms,
+    is_trajectory_query,
+    normalized_temporal_millis,
     question_attribute_terms,
     lexical_terms,
     retrieval_terms,
@@ -73,3 +75,16 @@ def test_question_attribute_terms_are_conservative() -> None:
     assert question_attribute_terms("What is my recovery email? Return only evidence.") == {"email"}
     assert question_attribute_terms("What happened after the office move?") == set()
     assert question_attribute_terms("How did my plan change over time?") == set()
+
+
+def test_calendar_references_normalize_without_guessing() -> None:
+    assert normalized_temporal_millis("Effective March 1, 2024") == 1709251200000
+    assert normalized_temporal_millis("as of April 2024") == 1711929600000
+    assert normalized_temporal_millis("on 2024-06-15") == 1718409600000
+    assert normalized_temporal_millis("sometime soon") is None
+
+
+def test_trajectory_queries_include_change_over_time() -> None:
+    assert is_trajectory_query("What happened in sequence?")
+    assert is_trajectory_query("How did my plan change over time?")
+    assert not is_trajectory_query("What is my current plan?")

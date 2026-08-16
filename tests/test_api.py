@@ -11,6 +11,7 @@ def settings(
     tmp_path: Path,
     api_key: str | None = None,
     evidence_gate: str = "off",
+    temporal_state_mode: str = "off",
 ) -> Settings:
     return Settings(
         database_path=tmp_path / "memory.db",
@@ -22,6 +23,7 @@ def settings(
         openai_timeout_seconds=1,
         candidate_limit=100,
         evidence_gate=evidence_gate,
+        temporal_state_mode=temporal_state_mode,
     )
 
 
@@ -188,6 +190,34 @@ def test_latest_and_earliest_preferences_use_source_time(tmp_path: Path) -> None
     assert "2025-01-01" in latest["content"]
     assert "coffee" in earliest["content"]
     assert "2024-01-01" in earliest["content"]
+
+
+def test_temporal_state_mode_uses_effective_date_over_ingestion_time(tmp_path: Path) -> None:
+    client = TestClient(
+        create_app(settings(tmp_path, temporal_state_mode="deterministic"))
+    )
+    add_memories(client, [
+        {
+            "role": "user",
+            "timestamp": 1738368000000,
+            "content": "Effective March 1, 2024, my Atlas office was in Boston.",
+        },
+        {
+            "role": "user",
+            "timestamp": 1709251200000,
+            "content": "Effective June 1, 2024, my Atlas office moved to Seattle.",
+        },
+    ])
+    latest = client.post(
+        "/search",
+        json={
+            "query": "What is my latest Atlas office?",
+            "user_id": "ranking-user",
+            "top_k": 1,
+        },
+    ).json()["data"][0]["content"]
+    assert "Seattle" in latest
+    assert "Boston" not in latest
 
 
 def test_multi_hop_retrieval_returns_complementary_evidence(tmp_path: Path) -> None:

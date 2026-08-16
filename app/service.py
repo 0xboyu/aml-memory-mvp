@@ -25,7 +25,9 @@ from .text import (
     fts_query,
     informative_terms,
     is_historical_query,
+    is_trajectory_query,
     normalize_text,
+    normalized_temporal_millis,
     query_modes,
     question_attribute_terms,
     retrieval_terms,
@@ -162,6 +164,10 @@ class MemoryService:
     @staticmethod
     def _candidate_terms(row: MemoryRow) -> set[str]:
         return set(informative_terms(f"{row.content} {row.search_text}", limit=512))
+
+    @staticmethod
+    def _effective_at(row: MemoryRow) -> int:
+        return normalized_temporal_millis(row.content) or row.occurred_at or 0
 
     def _suppressed_by_deletion(
         self,
@@ -388,7 +394,18 @@ class MemoryService:
         if not states:
             return [], {}
         maximum_rrf = max(state.rrf_score for state in states) or 1.0
-        timestamps = [state.row.occurred_at for state in states if state.row.occurred_at is not None]
+        use_effective_time = self.settings.temporal_state_mode in {"effective", "deterministic"}
+        state_affinity_enabled = self.settings.temporal_state_mode in {"state", "deterministic"}
+        effective_times = {
+            state.row.id: self._effective_at(state.row)
+            if use_effective_time
+            else state.row.occurred_at or 0
+            for state in states
+        }
+        candidate_terms = {
+            state.row.id: self._candidate_terms(state.row) for state in states
+        }
+        timestamps = [timestamp for timestamp in effective_times.values() if timestamp]
         minimum_time = min(timestamps) if timestamps else 0
         maximum_time = max(timestamps) if timestamps else 0
 
@@ -423,12 +440,26 @@ class MemoryService:
             and temporal_intent(request.query) == "none"
             and any(token in query_terms for token in {"current", "favorite", "prefer", "live", "job", "plan"})
         )
+        query_point = normalized_temporal_millis(request.query) if use_effective_time else None
+        state_field_terms: set[str] = set()
+        if state_affinity_enabled and (current_state or query_point is not None):
+            ignored_state_terms = LIFECYCLE_TERMS | {
+                "as", "at", "current", "date", "effective", "latest", "now", "point",
+                "state", "time", "today", "when", "year",
+            }
+            frequencies = {
+                term: sum(1 for state in states if term in candidate_terms[state.row.id])
+                for term in query_terms - ignored_state_terms
+            }
+            state_field_terms = {
+                term for term, count in frequencies.items() if 0 < count < len(states)
+            }
 
         scored: list[tuple[float, MemoryRow]] = []
         row_terms: dict[str, set[str]] = {}
         for state in states:
             row = state.row
-            terms_for_row = self._candidate_terms(row)
+            terms_for_row = candidate_terms[row.id]
             row_terms[row.id] = terms_for_row
             rrf = state.rrf_score / maximum_rrf
             coverage = len(query_terms & terms_for_row) / max(1, len(query_terms))
@@ -449,10 +480,16 @@ class MemoryService:
             session_support = session_totals[row.session_id] / maximum_session
 
             relative_time = 0.5
-            if row.occurred_at is not None and maximum_time > minimum_time:
-                relative_time = (row.occurred_at - minimum_time) / (maximum_time - minimum_time)
+            effective_at = effective_times[row.id]
+            if effective_at and maximum_time > minimum_time:
+                relative_time = (effective_at - minimum_time) / (maximum_time - minimum_time)
             time_score = 0.0
-            if intent == "latest":
+            if query_point is not None and intent != "sequence":
+                if effective_at and effective_at <= query_point:
+                    time_score = 0.24 * relative_time
+                elif effective_at:
+                    time_score = -0.35
+            elif intent == "latest":
                 time_score = 0.24 * relative_time
             elif intent == "earliest":
                 time_score = 0.24 * (1.0 - relative_time)
@@ -471,6 +508,10 @@ class MemoryService:
                 domain_score += 0.05
             if "empirical" in modes and contains_any_marker(row.content, EMPIRICAL_MARKERS):
                 domain_score += 0.05
+            state_score = 0.0
+            if state_field_terms:
+                state_coverage = len(state_field_terms & terms_for_row) / len(state_field_terms)
+                state_score = 0.18 * state_coverage - 0.10 * (1.0 - state_coverage)
 
             direct_bonus = 0.025 if state.channels & {"core", "anchor"} else 0.0
             direct_ranks = [
@@ -495,6 +536,7 @@ class MemoryService:
                 + time_score
                 + lifecycle_score
                 + domain_score
+                + state_score
                 + direct_bonus
                 + rank_bonus
             )
@@ -596,6 +638,10 @@ class MemoryService:
     ) -> list[SearchItem]:
         if not selected:
             return []
+        chronology_enabled = self.settings.temporal_state_mode in {"chronology", "deterministic"}
+        chronological_query = chronology_enabled and is_trajectory_query(request.query)
+        if chronological_query:
+            selected = sorted(selected, key=lambda item: self._effective_at(item[1]))
         if (
             self.settings.evidence_gate in {"disclosure", "deterministic"}
             and "sensitive" in modes
@@ -671,6 +717,8 @@ class MemoryService:
                 for row in session_rows[interval.session_id][interval.start : interval.stop]
                 if row.id not in suppressed
             ]
+            if chronological_query:
+                rows.sort(key=self._effective_at)
             if not rows:
                 rows = [interval.anchor]
             lines = [self._source_line(row) for row in rows]

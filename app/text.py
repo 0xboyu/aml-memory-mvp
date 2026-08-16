@@ -2,10 +2,28 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from datetime import datetime, timezone
 
 
 WORD_RE = re.compile(r"[A-Za-z0-9_]+(?:[-'][A-Za-z0-9_]+)*")
 CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+")
+
+MONTH_NUMBERS = {
+    "january": 1, "february": 2, "march": 3, "april": 4,
+    "may": 5, "june": 6, "july": 7, "august": 8,
+    "september": 9, "october": 10, "november": 11, "december": 12,
+}
+MONTH_PATTERN = "|".join(MONTH_NUMBERS)
+ISO_DATE_RE = re.compile(r"(?<!\d)(20\d{2}|19\d{2})-(0?[1-9]|1[0-2])-(0?[1-9]|[12]\d|3[01])(?!\d)")
+MONTH_DAY_YEAR_RE = re.compile(
+    rf"\b({MONTH_PATTERN})\s+([0-3]?\d)(?:st|nd|rd|th)?\s*,?\s*((?:19|20)\d{{2}})\b",
+    re.IGNORECASE,
+)
+MONTH_YEAR_RE = re.compile(
+    rf"\b({MONTH_PATTERN})\s+((?:19|20)\d{{2}})\b",
+    re.IGNORECASE,
+)
+YEAR_RE = re.compile(r"\b((?:19|20)\d{2})\b")
 
 CONCEPT_GROUPS = (
     {"prefer", "preference", "favorite", "favourite", "like", "love", "enjoy"},
@@ -110,6 +128,52 @@ MULTIHOP_MARKERS = {
 
 def normalize_text(value: str) -> str:
     return unicodedata.normalize("NFKC", value).casefold().strip()
+
+
+def normalized_temporal_millis(value: str) -> int | None:
+    """Normalize one unambiguous English/ISO calendar reference to UTC millis."""
+    iso_match = ISO_DATE_RE.search(value)
+    if iso_match:
+        parts = [int(part) for part in iso_match.groups()]
+        try:
+            return int(datetime(*parts, tzinfo=timezone.utc).timestamp() * 1000)
+        except ValueError:
+            return None
+
+    month_day_match = MONTH_DAY_YEAR_RE.search(value)
+    if month_day_match:
+        month_name, day, year = month_day_match.groups()
+        try:
+            return int(
+                datetime(
+                    int(year), MONTH_NUMBERS[month_name.casefold()], int(day), tzinfo=timezone.utc
+                ).timestamp()
+                * 1000
+            )
+        except ValueError:
+            return None
+
+    month_match = MONTH_YEAR_RE.search(value)
+    if month_match:
+        month_name, year = month_match.groups()
+        return int(
+            datetime(
+                int(year), MONTH_NUMBERS[month_name.casefold()], 1, tzinfo=timezone.utc
+            ).timestamp()
+            * 1000
+        )
+
+    year_match = YEAR_RE.search(value)
+    if year_match:
+        return int(datetime(int(year_match.group(1)), 1, 1, tzinfo=timezone.utc).timestamp() * 1000)
+    return None
+
+
+def is_trajectory_query(value: str) -> bool:
+    normalized = normalize_text(value)
+    return temporal_intent(value) == "sequence" or bool(
+        re.search(r"\b(over time|trajectory|evolution|how .* chang(?:e|ed))\b", normalized)
+    )
 
 
 def _stem_english(token: str) -> set[str]:

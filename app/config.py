@@ -24,6 +24,7 @@ class Settings:
     rrf_k: int = 60
     result_limit: int = 100
     evidence_gate: str = "off"
+    temporal_state_mode: str = "off"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -39,6 +40,14 @@ class Settings:
         }:
             raise ValueError(
                 "AML_EVIDENCE_GATE must be off, attribute, dense_floor, disclosure, "
+                "or deterministic"
+            )
+        temporal_state_mode = os.getenv("AML_TEMPORAL_STATE_MODE", "off").strip().lower()
+        if temporal_state_mode not in {
+            "off", "effective", "chronology", "state", "deterministic",
+        }:
+            raise ValueError(
+                "AML_TEMPORAL_STATE_MODE must be off, effective, chronology, state, "
                 "or deterministic"
             )
         return cls(
@@ -62,4 +71,5 @@ class Settings:
             rrf_k=max(1, int(os.getenv("AML_RRF_K", "60"))),
             result_limit=min(100, max(1, int(os.getenv("AML_RESULT_LIMIT", "100")))),
             evidence_gate=evidence_gate,
+            temporal_state_mode=temporal_state_mode,
         )
