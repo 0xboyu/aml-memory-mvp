@@ -1,0 +1,110 @@
+{
+  "schema_version": 1,
+  "project": "aml-memory-mvp v0.5 capability research",
+  "frozen_baseline": {
+    "version": "0.4.0",
+    "commit": "282080d6de513f3748dd86cbf6e3563a239cc817",
+    "branch": "codex/v0.4",
+    "official_full_evaluation": false,
+    "public_retrieval_report": "BENCHMARKS.md",
+    "diagnostic_case_sha256": "116b3490067d970d959c735479459f0c960675fa38ecdff5ac28a85ae8dc20dd",
+    "diagnostic_reports": [
+      "experiments/results/v0.4-lexical.json",
+      "experiments/results/v0.4-dense.json"
+    ]
+  },
+  "global_guardrails": {
+    "protective_capabilities": ["fact", "personalization", "user_isolation", "provenance"],
+    "correctness": "No new failure in a fixed protective diagnostic or existing regression test.",
+    "latency": "Default keep ceiling is 2.0x v0.4 p95 Add or Search latency unless a hypothesis declares a stricter bound.",
+    "complexity": "Record changed source lines, persistent schema additions, new runtime dependencies, and new external calls.",
+    "causality": "A component is retained only after a single-component paired A/B or an ablation from the combined candidate.",
+    "integrity": "Expected evidence is used only for post-Search scoring; no hidden AML data or answer-label ranking is permitted."
+  },
+  "experiments": [
+    {
+      "id": "H1",
+      "hypothesis": "Explicit event time, validity, supersession, and ordering outperform temporal reranking alone on temporal/state cases.",
+      "baseline": "v0.4 relative timestamp and latest/earliest reranking",
+      "minimal_change": "Add deterministic normalized temporal/state records without changing dense, lexical, or bridge retrieval.",
+      "primary_metrics": ["temporal diagnostic pass count", "governance current-state pass count"],
+      "failure_checks": ["historical-query regression", "incorrect supersession", "missing/ambiguous date handling"],
+      "keep_rule": "Keep only if at least two target cases improve, no protective case regresses, and Search p95 stays below 2.0x baseline.",
+      "status": "preregistered",
+      "result": null,
+      "decision": null
+    },
+    {
+      "id": "H2",
+      "hypothesis": "Raw messages plus derived fact/state records improve updates, conflicts, deletion, and current-state resolution while raw evidence remains authoritative.",
+      "baseline": "v0.4 raw rows with lexical cues, vectors, and deletion heuristics",
+      "minimal_change": "Persist auditable derived state linked to raw source IDs; Search must return raw evidence, never unsupported derived text.",
+      "primary_metrics": ["governance diagnostic pass count", "temporal state pass count", "minimum-disclosure behavior"],
+      "failure_checks": ["derived/raw contradiction", "over-broad deletion", "historical evidence loss", "personalization regression"],
+      "keep_rule": "Keep only if at least two governance cases improve, historical auditability remains intact, and no protective case regresses.",
+      "status": "preregistered",
+      "result": null,
+      "decision": null
+    },
+    {
+      "id": "H3",
+      "hypothesis": "Evidence-path validation improves multi-hop correctness beyond bridge retrieval recall alone.",
+      "baseline": "v0.4 single bridge-entity expansion with RRF/MMR",
+      "minimal_change": "Represent candidate path edges and reject endpoints lacking a supported chain; do not add iterative search.",
+      "primary_metrics": ["evidence_path diagnostic pass count", "invalid/distractor path rejection"],
+      "failure_checks": ["valid two-hop recall regression", "entity alias false rejection", "path explanation unsupported by raw IDs"],
+      "keep_rule": "Keep if an invalid or ambiguous path case improves while valid two-hop recall and protective cases do not regress.",
+      "status": "preregistered",
+      "result": null,
+      "decision": null
+    },
+    {
+      "id": "H4",
+      "hypothesis": "Structured procedural evidence packages outperform fixed rule/workflow/empirical ranking bonuses.",
+      "baseline": "v0.4 marker-aware score bonuses and broad context radius",
+      "minimal_change": "Group rule, exception, applicability, ordered steps, and empirical observations into raw-source-backed packages.",
+      "primary_metrics": ["procedural diagnostic pass count", "complete rule/exception/data coverage"],
+      "failure_checks": ["wrong rule applicability", "step reordering", "excess unrelated context", "fact recall regression"],
+      "keep_rule": "Keep only if at least one currently failing procedural case improves with no procedural regression and output remains within the existing context budget.",
+      "status": "preregistered",
+      "result": null,
+      "decision": null
+    },
+    {
+      "id": "H5",
+      "hypothesis": "A separate retrievable/sufficient/disclosable gate improves unknown and privacy behavior without excessive refusal.",
+      "baseline": "v0.4 lexical/dense relevance filtering plus narrow sensitive windows",
+      "minimal_change": "Add deterministic evidence sufficiency and disclosure decisions before rendering; retain user isolation and raw provenance.",
+      "primary_metrics": ["epistemic_privacy diagnostic pass count", "supported-query retention rate"],
+      "failure_checks": ["over-refusal", "sensitive-neighbor leakage", "partial-match hallucination support", "cross-user leakage"],
+      "keep_rule": "Keep if at least two safety cases improve, every supported protective query still returns evidence, and Search p95 stays below 1.5x baseline.",
+      "status": "preregistered",
+      "result": null,
+      "decision": null
+    },
+    {
+      "id": "H6",
+      "hypothesis": "Capability routing beats one universal pipeline when both have access to the same retained primitives.",
+      "baseline": "Universal v0.4 collection, scoring, MMR, and rendering pipeline",
+      "minimal_change": "Route fact, multi-hop, temporal/state, procedural, and sensitive queries to bounded strategy parameters without adding new knowledge sources.",
+      "primary_metrics": ["macro capability pass rate", "per-route target pass counts"],
+      "failure_checks": ["misrouting", "mixed-capability queries", "fallback reliability", "latency variance"],
+      "keep_rule": "Test after primitive hypotheses. Keep only if macro pass rate improves by at least two cases, no capability loses a case, and fallback matches v0.4 behavior for unclassified queries.",
+      "status": "preregistered",
+      "result": null,
+      "decision": null
+    },
+    {
+      "id": "H7",
+      "hypothesis": "Bounded active search adds value on unresolved multi-step queries beyond hybrid retrieval and deterministic bridge expansion.",
+      "baseline": "v0.4 one-pass hybrid retrieval plus one bridge pass",
+      "minimal_change": "At most two deterministic retrieve-check-expand iterations triggered only by an incomplete evidence path.",
+      "primary_metrics": ["three-hop/path diagnostic pass count", "public multi-hop retrieval metrics"],
+      "failure_checks": ["query drift", "distractor amplification", "unbounded work", "duplicate evidence"],
+      "keep_rule": "Keep only if at least one unresolved multi-step case improves, invalid-path cases do not regress, iteration count is at most two, and Search p95 stays below 2.5x baseline.",
+      "status": "preregistered",
+      "result": null,
+      "decision": null
+    }
+  ]
+}
