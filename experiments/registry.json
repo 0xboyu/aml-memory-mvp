@@ -248,6 +248,21 @@
       "minimal_change": "Route fact, multi-hop, temporal/state, procedural, and sensitive queries to bounded strategy parameters without adding new knowledge sources.",
       "primary_metrics": ["macro capability pass rate", "per-route target pass counts"],
       "failure_checks": ["misrouting", "mixed-capability queries", "fallback reliability", "latency variance"],
+      "supplemental_diagnostic": {
+        "cases": "experiments/routing_cases.json",
+        "sha256": "b80c5753009badb9038d5044b1b6b1625f790d4b9d2da6fbe221a8854ef32a13",
+        "design": "Frozen before H6 implementation. Two cases isolate dense-only privacy leakage, one protects an explicitly requested sensitive fact, and one protects dense semantic paraphrase utility.",
+        "baseline_reports": [
+          "experiments/results/h6-baseline-dense.json"
+        ]
+      },
+      "next_trial": {
+        "id": "H6a",
+        "implementation_plan": "When deterministic query modes mark a request sensitive, allow dense scores to rerank rows already reached through lexical/derived routes but do not admit a brand-new dense-only candidate. All non-sensitive queries and all unclassified queries retain the same candidate pipeline; an explicitly requested secret remains eligible through its direct lexical route.",
+        "ablation_plan": "This is a single routing decision: compare router off/on with identical retained H1-H5 primitives and dense index. Verify both leakage cases, the exact-sensitive control, the dense-paraphrase control, and the original suite.",
+        "keep_rule": "Original H6 rule over original plus supplemental diagnostics: at least two additional passes, no capability loses a case, exact sensitive and semantic paraphrase controls pass, fallback is unchanged, and Search p95 stays below 2.0x."
+      },
+      "supplemental_baseline_result": "With every retained primitive available and the new router absent, dense passed 2/4. Exact sensitive retrieval and non-sensitive semantic paraphrase passed; both privacy-neighbor cases leaked the dense-only secret row.",
       "keep_rule": "Test after primitive hypotheses. Keep only if macro pass rate improves by at least two cases, no capability loses a case, and fallback matches v0.4 behavior for unclassified queries.",
       "status": "preregistered",
       "result": null,
