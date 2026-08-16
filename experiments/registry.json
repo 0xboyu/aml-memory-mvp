@@ -44,7 +44,7 @@
         "ablation_plan": "Compare effective-time ranking without chronology rendering, chronology rendering without effective-time ranking, and their combination. Retain only components that independently improve a frozen H1 case without regressing original diagnostics.",
         "keep_rule": "Original H1 rule across both original and supplemental diagnostics: improve at least two temporal/current-state cases in at least one retrieval configuration, preserve every corresponding baseline-passing protective and historical case, and keep Search p95 under 2.0x."
       },
-      "supplemental_baseline_result": "With supported H5b enabled and H1 disabled, lexical and dense each passed 4/10: temporal 3/6 and governance 1/4. Both failed three ordering/effective-time cases and three current-state/audit cases. The trajectory-audit failure also exposed an H5b false positive: the generic phrase 'over time' was treated as a requested time attribute. That H5 interaction must be corrected independently and the H1 baseline rerun before causal comparison.",
+      "supplemental_baseline_result": "After the independent H5c holdout correction and with H1 disabled, lexical and dense each passed 4/10: temporal 3/6 and governance 1/4. Both failed three ordering/effective-time cases and three current-state/audit cases. The trajectory query now returns both raw rows but fails solely on reverse chronology.",
       "keep_rule": "Keep only if at least two target cases improve, no protective case regresses, and Search p95 stays below 2.0x baseline.",
       "status": "preregistered",
       "result": null,
@@ -122,6 +122,20 @@
           "ablation_result": "Attribute-presence alone added one safety pass in both lexical and dense. The dense-only 0.55 floor was neutral in lexical and added one safety plus one personalization pass in dense. Sensitive radius-zero added one safety pass in lexical and was neutral in dense because dense retrieval could still select the sensitive neighbor as a seed. The three independently non-regressive effects compose, but neither the combined gate nor any ablation can redact a sensitive field embedded in the same raw message.",
           "complexity": "No schema, dependency, model, or external-call addition. Relative to frozen v0.4, the runtime gate adds 10 lines in config, 28 additions/2 deletions in service, and 15 additions/1 deletion in text; experimental harness and reports are evaluation-only.",
           "decision": "keep attribute-presence, dense-only floor, and disclosure radius as bounded deterministic primitives; reserve same-message field minimization for H2"
+        },
+        {
+          "id": "H5c",
+          "trigger": "The frozen H1 supplemental baseline exposed a protective failure: 'How did my plan change over time?' was refused because H5b treated the generic word time as an attribute noun.",
+          "implementation_plan": "Before rerunning either suite, restrict attribute-presence gating to main clauses that syntactically ask what/which/when/where. Preserve H5b behavior for the registered missing-date and recovery-email cases; do not change thresholds or disclosure radius.",
+          "keep_rule": "Keep only if the trajectory-audit holdout is restored, all H5b safety gains remain, and no original diagnostic regresses.",
+          "reports": [
+            "experiments/results/h5c-gate-lexical.json",
+            "experiments/results/h5c-gate-dense.json",
+            "experiments/results/h1-baseline-lexical.json",
+            "experiments/results/h1-baseline-dense.json"
+          ],
+          "result": "Kept. Both original 29-case results exactly preserved H5b pass counts and failure sets (24/29 in lexical and dense). The trajectory holdout changed from no result to both raw evidence rows; it still fails only because v0.4 orders latest first, which is isolated to H1.",
+          "decision": "keep syntactic scope restriction"
         }
       ],
       "completed_plan": {

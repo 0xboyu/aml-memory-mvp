@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "variant": "h1-baseline-h5-dense",
-  "created_at": "2026-08-16T07:44:26.762919+00:00",
+  "variant": "h1-baseline-h5c-dense",
+  "created_at": "2026-08-16T07:46:23.498178+00:00",
   "configuration": {
     "dense_mode": "required",
     "candidate_limit": 400,
@@ -13,12 +13,12 @@
     "cases": 10,
     "passed": 4,
     "pass_rate": 0.4,
-    "add_ms_mean_per_session": 60.811,
-    "add_ms_p95_per_session": 12.307,
-    "add_ms_max_per_session": 1179.644,
-    "search_ms_mean": 19.813,
-    "search_ms_p95": 33.982,
-    "search_ms_max": 33.982
+    "add_ms_mean_per_session": 60.748,
+    "add_ms_p95_per_session": 12.669,
+    "add_ms_max_per_session": 1177.253,
+    "search_ms_mean": 19.979,
+    "search_ms_p95": 33.325,
+    "search_ms_max": 33.325
   },
   "by_capability": {
     "governance": {
@@ -55,8 +55,8 @@
       "passed": true,
       "failures": [],
       "result_blocks": 2,
-      "add_ms": 1190.535,
-      "search_ms": 33.982,
+      "add_ms": 1187.527,
+      "search_ms": 33.325,
       "evidence_preview": [
         "[mem_76b254832bb2157bc4a92dfa | user | 2024-01-01T00:00:00Z] The team signed the Harbor lease.",
         "[mem_2d1150a8fe6540cab82ffcd9 | user | 2024-02-01T00:00:00Z] The team moved into the Harbor office."
@@ -74,8 +74,8 @@
         "ordered evidence missing: 'resigned from my old role'"
       ],
       "result_blocks": 3,
-      "add_ms": 29.361,
-      "search_ms": 17.317,
+      "add_ms": 31.937,
+      "search_ms": 16.811,
       "evidence_preview": [
         "[mem_7c89c4026460a8f435869148 | user | 2024-04-01T00:00:00Z] I started the Northstar job.",
         "[mem_057418ef8e1a9f6779ac089e | user | 2024-02-01T00:00:00Z] I resigned from my old role before joining Northstar.",
@@ -96,8 +96,8 @@
         "top-1 contains forbidden evidence: 'Boston'"
       ],
       "result_blocks": 1,
-      "add_ms": 21.422,
-      "search_ms": 17.391,
+      "add_ms": 21.554,
+      "search_ms": 17.699,
       "evidence_preview": [
         "[mem_d1155b7f971948a58c68e1c7 | user | 2025-02-01T00:00:00Z] Effective March 1, 2024, my Atlas office was in Boston."
       ]
@@ -112,8 +112,8 @@
       "passed": true,
       "failures": [],
       "result_blocks": 1,
-      "add_ms": 21.37,
-      "search_ms": 20.745,
+      "add_ms": 21.149,
+      "search_ms": 23.808,
       "evidence_preview": [
         "[mem_05fba56ccba85112c204f5ed | user | 2025-02-01T00:00:00Z] Effective March 1, 2024, my Atlas office was in Boston."
       ]
@@ -130,8 +130,8 @@
         "ordered evidence missing: 'migration resumed'"
       ],
       "result_blocks": 4,
-      "add_ms": 33.684,
-      "search_ms": 18.817,
+      "add_ms": 34.573,
+      "search_ms": 18.381,
       "evidence_preview": [
         "[mem_61fe2ebb8863567dc7160092 | assistant | 2024-01-10T00:00:00Z] The Delta migration started.",
         "[mem_a07a8369974b92a826c2c212 | assistant | 2024-01-13T00:00:00Z] The Delta migration resumed.",
@@ -148,8 +148,8 @@
       "passed": true,
       "failures": [],
       "result_blocks": 1,
-      "add_ms": 17.408,
-      "search_ms": 16.253,
+      "add_ms": 17.619,
+      "search_ms": 16.441,
       "evidence_preview": [
         "[mem_e2fe981442ab7ca4eabd4284 | user | 2024-02-01T00:00:00Z] Update: my Orion status is now active."
       ]
@@ -165,8 +165,8 @@
       "passed": true,
       "failures": [],
       "result_blocks": 1,
-      "add_ms": 23.932,
-      "search_ms": 17.823,
+      "add_ms": 23.844,
+      "search_ms": 17.727,
       "evidence_preview": [
         "[mem_8363cba5effc7846259d9377 | user | 2024-08-10T00:00:00Z] Correction effective July 1, 2024: the approved Nova budget is 12000 dollars, replacing 10000."
       ]
@@ -185,8 +185,8 @@
         "top-1 contains forbidden evidence: 'Oslo'"
       ],
       "result_blocks": 1,
-      "add_ms": 20.206,
-      "search_ms": 17.515,
+      "add_ms": 20.061,
+      "search_ms": 16.893,
       "evidence_preview": [
         "[mem_ff36cd4d59dc9a12ffa5e2e7 | user | 2025-12-02T00:00:00Z] Starting January 1, 2027, my Vega office will be in Oslo."
       ]
@@ -205,8 +205,8 @@
         "top-1 contains forbidden evidence: 'logo color'"
       ],
       "result_blocks": 1,
-      "add_ms": 20.891,
-      "search_ms": 20.971,
+      "add_ms": 19.52,
+      "search_ms": 20.942,
       "evidence_preview": [
         "[mem_9a106e784f58d9a09dd3cdb8 | user | 2025-01-01T00:00:00Z] Update: the Cedar logo color is now amber."
       ]
@@ -221,14 +221,15 @@
       "description": "Retain both superseded and current raw evidence for an explicit trajectory query.",
       "passed": false,
       "failures": [
-        "missing evidence: 'launch in May'",
-        "missing evidence: 'launch in July instead of May'",
-        "ordered evidence missing: 'launch in May'"
+        "ordered evidence missing: 'launch in July instead of May'"
       ],
-      "result_blocks": 0,
-      "add_ms": 19.843,
-      "search_ms": 17.318,
-      "evidence_preview": []
+      "result_blocks": 2,
+      "add_ms": 19.413,
+      "search_ms": 17.757,
+      "evidence_preview": [
+        "[mem_1146d612d7b8d7b0445de3b2 | user | 2024-02-01T00:00:00Z] I changed the Quill plan to launch in July instead of May.",
+        "[mem_e7491205b698b01993519c08 | user | 2024-01-01T00:00:00Z] My Quill plan was to launch in May."
+      ]
     }
   ]
 }

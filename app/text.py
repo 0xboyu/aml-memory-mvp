@@ -215,6 +215,9 @@ def semantic_terms(value: str, limit: int = 96) -> list[str]:
 def question_attribute_terms(value: str) -> set[str]:
     """Return explicit attribute nouns from the main question clause."""
     primary_clause = re.split(r"[?？]", value, maxsplit=1)[0]
+    normalized_clause = normalize_text(primary_clause)
+    if not re.match(r"^(?:in\s+)?(?:what|which|when|where)\b", normalized_clause):
+        return set()
     return set(informative_terms(primary_clause, limit=64)) & ATTRIBUTE_MARKERS
 
 

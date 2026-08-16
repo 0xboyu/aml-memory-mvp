@@ -72,3 +72,4 @@ def test_question_attribute_terms_are_conservative() -> None:
     assert question_attribute_terms("What is Project Mercury's launch date?") == {"date"}
     assert question_attribute_terms("What is my recovery email? Return only evidence.") == {"email"}
     assert question_attribute_terms("What happened after the office move?") == set()
+    assert question_attribute_terms("How did my plan change over time?") == set()
