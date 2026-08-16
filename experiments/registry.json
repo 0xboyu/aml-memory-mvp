@@ -77,7 +77,7 @@
           "experiments/results/h2-baseline-dense.json"
         ]
       },
-      "next_trial": {
+      "completed_trial": {
         "id": "H2a",
         "implementation_plan": "Persist verbatim clause spans with source memory_id, offsets/order, and deterministic canonical search cues. The index-only ablation may affect retrieval and deletion scope but must render full raw evidence. The projection-only ablation may select verbatim spans for already retrieved multi-clause rows but must not add a retrieval route. The combination may do both. Disable projection for historical and explicit all/list/enumeration queries.",
         "ablation_plan": "Compare index-only, projection-only, and combined derived memory against the frozen H1+H5 baseline. Keep a component only if it independently fixes a registered case and preserves multi-field, audit, enumeration, and all original diagnostic controls.",
@@ -85,9 +85,19 @@
       },
       "supplemental_baseline_result": "With retained H1/H5 enabled and derived memory absent, lexical and dense both passed 3/8: epistemic/privacy 1/2, governance 1/5, fact 1/1. Both failed minimum disclosure and four field-scoped governance cases; multi-field disclosure, historical audit, and enumeration controls passed.",
       "keep_rule": "Keep only if at least two governance cases improve, historical auditability remains intact, and no protective case regresses.",
-      "status": "preregistered",
-      "result": null,
-      "decision": null
+      "reports": [
+        "experiments/results/h2-index-lexical.json",
+        "experiments/results/h2-projection-lexical.json",
+        "experiments/results/h2-combined-lexical.json",
+        "experiments/results/h2-combined-dense.json",
+        "experiments/results/h2-combined-original-lexical.json",
+        "experiments/results/h2-combined-original-dense.json"
+      ],
+      "ablation_result": "Index-only improved the frozen supplement from 3/8 to 4/8 by making alias/codename deletion scope retrievable. Projection-only improved 3/8 to 7/8 by fixing minimum disclosure and three field-scoped governance cases. The combination reached 8/8 in lexical and dense, preserving multi-field, audit, and enumeration controls.",
+      "result": "Combined H2a improved the original suite from H1's 25/29 to 26/29 lexical and 24/29 to 26/29 dense, with no baseline-passing case regression. It closed minimum disclosure in both and deletion paraphrase in dense. Supplemental Search p95 changed from 25.740 to 30.230 ms lexical and 36.176 to 39.968 ms dense; original Search p95 was 19.513 ms lexical and 28.464 ms dense, within the 2.0x guardrail. Lexical Add p95 rose from 2.254 to 4.053 ms due to durable span indexing, also within 2.0x.",
+      "complexity": "Adds one derived_facts_v5 table, one FTS5 index, upgrade backfill, and 68 lines in a new deterministic extractor. Relative to the H2 baseline checkpoint: db +162/-1, service +187/-17, config +7, harness +7, plus migration/provenance tests. No dependency, model, network, or external call. Stored projections are verbatim source offsets; rendered excerpts retain the raw memory_id.",
+      "decision": "keep atomic span index and bounded verbatim projection; never project historical, procedural, multihop, or explicit enumeration queries",
+      "status": "supported"
     },
     {
       "id": "H3",

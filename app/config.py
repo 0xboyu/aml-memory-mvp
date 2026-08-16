@@ -25,6 +25,7 @@ class Settings:
     result_limit: int = 100
     evidence_gate: str = "off"
     temporal_state_mode: str = "off"
+    derived_memory_mode: str = "off"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -50,6 +51,11 @@ class Settings:
                 "AML_TEMPORAL_STATE_MODE must be off, effective, chronology, state, "
                 "or deterministic"
             )
+        derived_memory_mode = os.getenv("AML_DERIVED_MEMORY_MODE", "off").strip().lower()
+        if derived_memory_mode not in {"off", "index", "projection", "deterministic"}:
+            raise ValueError(
+                "AML_DERIVED_MEMORY_MODE must be off, index, projection, or deterministic"
+            )
         return cls(
             database_path=Path(os.getenv("AML_DATABASE_PATH", "data/memory.db")),
             api_key=os.getenv("AML_API_KEY") or None,
@@ -72,4 +78,5 @@ class Settings:
             result_limit=min(100, max(1, int(os.getenv("AML_RESULT_LIMIT", "100")))),
             evidence_gate=evidence_gate,
             temporal_state_mode=temporal_state_mode,
+            derived_memory_mode=derived_memory_mode,
         )

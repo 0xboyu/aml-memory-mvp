@@ -116,6 +116,7 @@ def evaluate(args: argparse.Namespace) -> dict:
             dense_cache_dir=args.dense_cache_dir,
             evidence_gate=args.evidence_gate,
             temporal_state_mode=args.temporal_state_mode,
+            derived_memory_mode=args.derived_memory_mode,
         )
         service = MemoryService(settings)
         service.initialize()
@@ -181,6 +182,7 @@ def evaluate(args: argparse.Namespace) -> dict:
             "llm_mode": "off",
             "evidence_gate": args.evidence_gate,
             "temporal_state_mode": args.temporal_state_mode,
+            "derived_memory_mode": args.derived_memory_mode,
             "cases": str(args.cases),
         },
         "summary": {
@@ -223,6 +225,11 @@ def main() -> None:
     parser.add_argument(
         "--temporal-state-mode",
         choices=("off", "effective", "chronology", "state", "deterministic"),
+        default="off",
+    )
+    parser.add_argument(
+        "--derived-memory-mode",
+        choices=("off", "index", "projection", "deterministic"),
         default="off",
     )
     parser.add_argument("--output", type=Path)
