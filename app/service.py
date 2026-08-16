@@ -40,6 +40,9 @@ from .text import (
 )
 
 
+MAX_ACTIVE_SEARCH_ITERATIONS = 2
+
+
 @dataclass
 class CandidateState:
     row: MemoryRow
@@ -348,6 +351,59 @@ class MemoryService:
         return visited
 
     @staticmethod
+    def _reachable_path_entities(
+        query: str,
+        states: list[CandidateState],
+    ) -> set[str]:
+        reachable = set(entity_phrases(query))
+        if not reachable:
+            return set()
+        entities_by_id = {
+            state.row.id: entity_phrases(state.row.content) for state in states
+        }
+        visited: set[str] = set()
+        changed = True
+        while changed:
+            changed = False
+            for memory_id, entities in entities_by_id.items():
+                if memory_id in visited or not (entities & reachable):
+                    continue
+                visited.add(memory_id)
+                reachable.update(entities)
+                changed = True
+        return reachable
+
+    def _active_path_expand(
+        self,
+        states: dict[str, CandidateState],
+        user_id: str,
+        query: str,
+        maximum_iterations: int,
+    ) -> int:
+        searched_entities = set(entity_phrases(query))
+        completed = 0
+        for iteration in range(min(MAX_ACTIVE_SEARCH_ITERATIONS, maximum_iterations)):
+            reachable = self._reachable_path_entities(query, list(states.values()))
+            frontier = reachable - searched_entities
+            if not frontier:
+                break
+            searched_entities.update(frontier)
+            before = set(states)
+            terms = retrieval_terms(" ".join(sorted(frontier)), limit=96)
+            self._search_fts(
+                states,
+                user_id,
+                f"active:{iteration + 1}",
+                fts_query(terms),
+                0.74,
+                min(140, self.settings.candidate_limit),
+            )
+            completed += 1
+            if set(states) == before:
+                break
+        return completed
+
+    @staticmethod
     def _procedural_package_ids(query: str, states: list[CandidateState]) -> set[str]:
         query_entities = entity_phrases(query)
         if not query_entities:
@@ -498,6 +554,22 @@ class MemoryService:
                 min(100, self.settings.candidate_limit),
             )
 
+        active_path_query = (
+            "multihop" in modes
+            and not modes & {"rule", "workflow", "empirical"}
+            and bool(entity_phrases(request.query))
+        )
+        if active_path_query and self.settings.active_search_mode != "off":
+            maximum_iterations = (
+                1 if self.settings.active_search_mode == "one" else MAX_ACTIVE_SEARCH_ITERATIONS
+            )
+            self._active_path_expand(
+                states,
+                request.user_id,
+                request.query,
+                maximum_iterations,
+            )
+
         dense_query = request.query
         if request.options:
             dense_query += "\nOptions: " + " | ".join(request.options)
@@ -520,6 +592,7 @@ class MemoryService:
             lexical_coverage = coverage_score(query_terms, f"{state.row.content} {state.row.search_text}")
             direct = bool(
                 state.channels & {"core", "anchor", "options", "lifecycle", "derived"}
+                or any(channel.startswith("active:") for channel in state.channels)
                 or any(channel.startswith("facet:") for channel in state.channels)
             )
             bridged = any(channel.startswith("bridge:") for channel in state.channels)
@@ -594,6 +667,7 @@ class MemoryService:
             direct_states = [
                 state for state in filtered
                 if state.channels & {"core", "anchor", "options", "lifecycle", "derived"}
+                or any(channel.startswith("active:") for channel in state.channels)
                 or any(channel.startswith("facet:") for channel in state.channels)
             ]
             if attributes and direct_states:

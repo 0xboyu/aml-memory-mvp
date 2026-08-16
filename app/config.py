@@ -29,6 +29,7 @@ class Settings:
     path_validation_mode: str = "off"
     procedural_mode: str = "off"
     capability_router_mode: str = "off"
+    active_search_mode: str = "off"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -77,6 +78,11 @@ class Settings:
             raise ValueError(
                 "AML_CAPABILITY_ROUTER_MODE must be off or deterministic"
             )
+        active_search_mode = os.getenv("AML_ACTIVE_SEARCH_MODE", "off").strip().lower()
+        if active_search_mode not in {"off", "one", "deterministic"}:
+            raise ValueError(
+                "AML_ACTIVE_SEARCH_MODE must be off, one, or deterministic"
+            )
         return cls(
             database_path=Path(os.getenv("AML_DATABASE_PATH", "data/memory.db")),
             api_key=os.getenv("AML_API_KEY") or None,
@@ -103,4 +109,5 @@ class Settings:
             path_validation_mode=path_validation_mode,
             procedural_mode=procedural_mode,
             capability_router_mode=capability_router_mode,
+            active_search_mode=active_search_mode,
         )

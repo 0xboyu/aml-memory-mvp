@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+from app.service import MAX_ACTIVE_SEARCH_ITERATIONS
 
 
 def settings(
@@ -290,6 +291,38 @@ def test_procedural_package_scopes_and_orders_named_workflow(tmp_path: Path) -> 
     evidence = "\n".join(item["content"] for item in result)
     assert evidence.index("step 1") < evidence.index("step 2") < evidence.index("step 3")
     assert "Atlas" not in evidence
+
+
+def test_active_search_is_capped_and_closes_two_expansion_chain(tmp_path: Path) -> None:
+    assert MAX_ACTIVE_SEARCH_ITERATIONS == 2
+    configured = replace(
+        settings(tmp_path),
+        evidence_gate="deterministic",
+        path_validation_mode="deterministic",
+        active_search_mode="deterministic",
+    )
+    client = TestClient(create_app(configured))
+    add_memories(client, [
+        {"role": "user", "content": "Alice's mentor is Bob Chen."},
+        {"role": "assistant", "content": "Bob Chen is linked to node Kestrel."},
+        {"role": "user", "content": "Kestrel is linked to node Helios."},
+        {"role": "assistant", "content": "Helios is linked to node Aurora."},
+        {"role": "user", "content": "Aurora has terminal location Reykjavik."},
+    ])
+    result = client.post(
+        "/search",
+        json={
+            "query": "What is the terminal location on Alice's mentor chain?",
+            "user_id": "ranking-user",
+            "top_k": 5,
+        },
+    ).json()["data"]
+    evidence = " ".join(item["content"] for item in result)
+    assert "mentor is Bob Chen" in evidence
+    assert "linked to node Kestrel" in evidence
+    assert "Kestrel is linked to node Helios" in evidence
+    assert "Helios is linked to node Aurora" in evidence
+    assert "terminal location Reykjavik" in evidence
 
 
 def test_choice_options_help_retrieve_exact_quantity(tmp_path: Path) -> None:

@@ -302,7 +302,7 @@
           "experiments/results/h7-baseline-dense.json"
         ]
       },
-      "next_trial": {
+      "completed_trial": {
         "id": "H7a",
         "implementation_plan": "After the existing one-pass bridge, run at most two retrieve-check-expand iterations only for non-procedural multihop queries with an explicit query entity. Each iteration computes entities reachable by raw co-mention from the query root, searches only newly reachable entity phrases, and stops on no new rows. H3 then removes all rows not connected to the root. No LLM planning, answer label, or unbounded loop.",
         "ablation_plan": "Compare maximum one active iteration with maximum two, then active search off/on over original and supplemental suites. One iteration should remain insufficient for the registered two-expansion chain; two should close it without changing the no-link control.",
@@ -311,9 +311,18 @@
       "diagnostic_v1_result": "Before H7 implementation, lexical passed 0/3 and dense 2/3. The two expansion cases behaved as intended, but active_missing_chain_control failed in both because retained H5 correctly returned an empty set for a missing requested location while the case incorrectly required an incomplete relation row. V1 hash and reports are retained; correct the control to empty=true, change the hash, and rerun baseline before intervention.",
       "supplemental_baseline_result": "On corrected frozen v2, lexical passed 1/3: the no-link control passed while both two-expansion chains failed. Dense already passed 3/3, so H7 has no demonstrated dense headroom on this small suite and must justify itself through lexical improvement without dense/original regression.",
       "keep_rule": "Keep only if at least one unresolved multi-step case improves, invalid-path cases do not regress, iteration count is at most two, and Search p95 stays below 2.5x baseline.",
-      "status": "preregistered",
-      "result": null,
-      "decision": null
+      "reports": [
+        "experiments/results/h7-one-iteration-lexical.json",
+        "experiments/results/h7-two-iteration-lexical.json",
+        "experiments/results/h7-two-iteration-dense.json",
+        "experiments/results/h7-final-original-lexical.json",
+        "experiments/results/h7-final-original-dense.json"
+      ],
+      "ablation_result": "On corrected v2, active search off passed 1/3 lexical and one iteration also passed 1/3, exactly as preregistered for a chain requiring two post-bridge expansions. Two iterations reached 3/3. The no-link control stayed empty and the disconnected branch stayed rejected by H3. Dense remained 3/3 with or without active search, so no dense gain is claimed.",
+      "result": "H7a improved the unresolved lexical chains from 1/3 to 3/3 and preserved the original suite at 28/29 lexical and 29/29 dense. Supplemental Search p95 changed from 28.566 to 37.292 ms lexical (1.31x) and 43.902 to 47.511 ms dense (1.08x), below 2.5x. Original p95 was 22.371 ms lexical and 29.887 ms dense. A module constant and regression test enforce the two-iteration cap.",
+      "complexity": "No schema, dependency, model, LLM planner, or external call. Relative to the corrected H7 baseline: config +7, service +74, harness +7. Each expansion query contains only exact entity phrases already reachable through raw co-mention; no new row ends up in output unless H3 reconnects it to the query root.",
+      "decision": "keep at most two raw-entity active expansions for non-procedural multihop queries, followed by mandatory H3 path validation",
+      "status": "supported_with_scope"
     }
   ]
 }
