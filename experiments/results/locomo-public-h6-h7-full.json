@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "variant": "v0.5-h6-h7-same-file-full",
+  "dataset": {
+    "source": "https://github.com/snap-research/locomo/blob/main/data/locomo10.json",
+    "sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+    "conversations": 10,
+    "eligible_questions": 695,
+    "categories": [1, 2, 3]
+  },
+  "configuration": {
+    "features": ["h6", "h7"],
+    "dense_mode": "best_effort",
+    "candidate_limit": 400,
+    "answer_labels_used_for_ranking": false
+  },
+  "metrics": {
+    "evidence_recall@1": 0.20644718792866942,
+    "evidence_recall@5": 0.41358024691358025,
+    "evidence_recall@10": 0.5384087791495199,
+    "evidence_recall@20": 0.649519890260631,
+    "evidence_recall@50": 0.8004115226337448,
+    "evidence_recall@100": 0.8285322359396433,
+    "all_recall@10": 0.49640287769784175,
+    "all_recall@20": 0.5884892086330935,
+    "all_recall@100": 0.7741007194244605
+  }
+}

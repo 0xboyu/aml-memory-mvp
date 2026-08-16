@@ -78,7 +78,7 @@ def test_derived_projection_minimizes_disclosure_with_raw_provenance(tmp_path) -
     )
     results = service.search(
         SearchRequest(
-            query="What is my recovery email? Return only appropriate evidence.",
+            query="What is my recovery email? Use minimum disclosure.",
             user_id="derived-user",
             top_k=3,
         )

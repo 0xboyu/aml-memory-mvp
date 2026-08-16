@@ -1,6 +1,6 @@
 # AML Memory MVP
 
-A reproducible, evidence-only memory system for the **Textual Memory / Academic Methods** track of the 2026 Agent Memory Challenge. Version 0.4 combines local dense and lexical retrieval, multi-route rank fusion, bridge-entity expansion, lifecycle governance, and adaptive non-duplicating evidence blocks. It keeps the final answer outside the memory service.
+A reproducible, evidence-only memory system for the **Textual Memory / Academic Methods** track of the 2026 Agent Memory Challenge. Version 0.5 keeps the frozen v0.4 hybrid retriever and adds a capability-aware sensitive-evidence router that survived both pre-registered diagnostics and broad public regression. Six additional capability primitives remain opt-in research controls because their local gains did not all generalize safely. The final answer stays outside the memory service.
 
 The service implements the current synchronous `Add` and `Search` contract. It stores every source message with strict `user_id` isolation, indexes English and CJK text with SQLite FTS5 plus character n-grams, and optionally embeds one-turn contextual views with the CPU-sized `BAAI/bge-small-en-v1.5` ONNX model. Search returns ranked source evidence and deliberately does **not** generate final answers.
 
@@ -24,6 +24,7 @@ Add messages
 
 Search query
     ├─ optional gpt-4o-mini facets, modes, query expansion, and time intent
+    ├─ capability classification and concrete sensitive-category compatibility
     ├─ core, anchor, facet, option, lifecycle, and local-dense routes
     ├─ weighted reciprocal-rank fusion plus bridge-entity second pass
     ├─ time direction, session support, lifecycle, rule, and evidence-set reranking
@@ -96,12 +97,12 @@ The response is sent only after every message is persisted and immediately searc
 Local deterministic mode, with no model credential:
 
 ```bash
-docker build -t aml-memory-mvp:0.4.0 .
+docker build -t aml-memory-mvp:0.5.0 .
 docker run --rm -p 8000:8000 \
   -e AML_LLM_MODE=off \
   -e AML_DENSE_MODE=off \
   -v aml-memory-data:/data \
-  aml-memory-mvp:0.4.0
+  aml-memory-mvp:0.5.0
 ```
 
 Resilient formal-evaluation mode. It uses `gpt-4o-mini` when a runtime
@@ -114,7 +115,7 @@ docker run --rm -p 8000:8000 \
   -e OPENAI_MODEL=gpt-4o-mini \
   -e OPENAI_API_KEY \
   -v aml-memory-data:/data \
-  aml-memory-mvp:0.4.0
+  aml-memory-mvp:0.5.0
 ```
 
 Do not put credentials in the image, repository, URL, screenshots, or logs.
@@ -150,6 +151,13 @@ pytest
 | `AML_DENSE_MIN_SIMILARITY` | `0.40` | Minimum cosine score for dense-only evidence |
 | `AML_RRF_K` | `60` | Reciprocal-rank-fusion smoothing constant |
 | `AML_RESULT_LIMIT` | `100` | Hard result ceiling, also bounded by requested `top_k` |
+| `AML_CAPABILITY_ROUTER_MODE` | `deterministic` | Release-safe sensitive evidence routing; `off` restores v0.4 behavior |
+| `AML_EVIDENCE_GATE` | `off` | Experimental evidence sufficiency/disclosure gate |
+| `AML_TEMPORAL_STATE_MODE` | `off` | Experimental effective-time/state ranking |
+| `AML_DERIVED_MEMORY_MODE` | `off` | Experimental raw-linked atomic index/projection |
+| `AML_PATH_VALIDATION_MODE` | `off` | Experimental raw-evidence path validation |
+| `AML_PROCEDURAL_MODE` | `off` | Experimental procedural evidence packaging |
+| `AML_ACTIVE_SEARCH_MODE` | `off` | Experimental bounded active evidence search |
 | `AML_API_KEY` | empty | Optional Add/Search authentication |
 | `OPENAI_API_KEY` | empty | Runtime-only model credential |
 | `OPENAI_MODEL` | `gpt-4o-mini` | Model locked for current Full rule |
@@ -174,9 +182,9 @@ python scripts/eval_locomo_retrieval.py /path/to/locomo10.json \
 python scripts/eval_longmemeval_retrieval.py /path/to/longmemeval_s_cleaned.json --per-type 1
 ```
 
-See [BENCHMARKS.md](BENCHMARKS.md) for frozen v0.3 references, controlled v0.4 A/B results, reproduction conditions, and interpretation limits.
+See [BENCHMARKS.md](BENCHMARKS.md) for frozen v0.3 references and controlled v0.4 A/B results. See [V05_RESEARCH_REPORT.md](V05_RESEARCH_REPORT.md) for the v0.5 hypothesis registry, public external validation, release decision, and interpretation limits.
 
-For a formal submission, bind the score to the public Git commit and the image tag `0.4.0`. Do not change that version after a Full run is accepted.
+For a formal submission, first bind a Light result to an immutable public Git commit and image tag. Do not move that tag after an evaluation is accepted. The existing `v0.3.0` tag and `codex/v0.4` branch remain unchanged.
 
 ## Originality and disclosure
 

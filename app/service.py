@@ -248,8 +248,18 @@ class MemoryService:
         query: str,
         modes: set[str],
     ) -> tuple[list[CandidateState], dict[str, list[str]]]:
+        normalized_query = normalize_text(query)
+        focused_projection = (
+            "sensitive" in modes
+            or temporal_intent(query) == "latest"
+            or any(
+                marker in normalized_query.split()
+                for marker in {"current", "currently", "now"}
+            )
+        )
         if (
             self.settings.derived_memory_mode not in {"projection", "deterministic"}
+            or not focused_projection
             or is_historical_query(query)
             or modes & {"rule", "workflow", "empirical", "multihop"}
             or any(token in normalize_text(query).split() for token in {"all", "every", "list", "items"})
@@ -304,7 +314,6 @@ class MemoryService:
         allowed_ids = {
             memory_id for memory_id, score in row_best.items() if score == global_best
         }
-        normalized_query = normalize_text(query)
         current_query = temporal_intent(query) == "latest" or any(
             marker in normalized_query.split() for marker in {"current", "currently", "now"}
         )

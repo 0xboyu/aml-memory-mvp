@@ -28,7 +28,7 @@ class Settings:
     derived_memory_mode: str = "off"
     path_validation_mode: str = "off"
     procedural_mode: str = "off"
-    capability_router_mode: str = "off"
+    capability_router_mode: str = "deterministic"
     active_search_mode: str = "off"
 
     @classmethod
@@ -47,7 +47,9 @@ class Settings:
                 "AML_EVIDENCE_GATE must be off, attribute, dense_floor, disclosure, "
                 "or deterministic"
             )
-        temporal_state_mode = os.getenv("AML_TEMPORAL_STATE_MODE", "off").strip().lower()
+        temporal_state_mode = os.getenv(
+            "AML_TEMPORAL_STATE_MODE", "off"
+        ).strip().lower()
         if temporal_state_mode not in {
             "off", "effective", "chronology", "state", "deterministic",
         }:
@@ -55,12 +57,16 @@ class Settings:
                 "AML_TEMPORAL_STATE_MODE must be off, effective, chronology, state, "
                 "or deterministic"
             )
-        derived_memory_mode = os.getenv("AML_DERIVED_MEMORY_MODE", "off").strip().lower()
+        derived_memory_mode = os.getenv(
+            "AML_DERIVED_MEMORY_MODE", "off"
+        ).strip().lower()
         if derived_memory_mode not in {"off", "index", "projection", "deterministic"}:
             raise ValueError(
                 "AML_DERIVED_MEMORY_MODE must be off, index, projection, or deterministic"
             )
-        path_validation_mode = os.getenv("AML_PATH_VALIDATION_MODE", "off").strip().lower()
+        path_validation_mode = os.getenv(
+            "AML_PATH_VALIDATION_MODE", "off"
+        ).strip().lower()
         if path_validation_mode not in {
             "off", "connectivity", "adjacency", "deterministic",
         }:
@@ -73,7 +79,9 @@ class Settings:
             raise ValueError(
                 "AML_PROCEDURAL_MODE must be off, scope, ordering, or deterministic"
             )
-        capability_router_mode = os.getenv("AML_CAPABILITY_ROUTER_MODE", "off").strip().lower()
+        capability_router_mode = os.getenv(
+            "AML_CAPABILITY_ROUTER_MODE", "deterministic"
+        ).strip().lower()
         if capability_router_mode not in {"off", "deterministic"}:
             raise ValueError(
                 "AML_CAPABILITY_ROUTER_MODE must be off or deterministic"

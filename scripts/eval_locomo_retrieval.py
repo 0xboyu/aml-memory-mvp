@@ -40,6 +40,8 @@ def evaluate(
     show_failures: int = 0,
     dense_mode: str = "off",
     dense_cache_dir: Path = Path("data/fastembed-cache"),
+    architecture_mode: str = "v0.5",
+    features: set[str] | None = None,
 ) -> dict:
     dataset = json.loads(dataset_path.read_text())
     if max_conversations is not None:
@@ -50,6 +52,11 @@ def evaluate(
     failures: list[dict] = []
 
     with tempfile.TemporaryDirectory(prefix="aml-locomo-") as temp_dir:
+        enabled = (
+            set()
+            if architecture_mode == "v0.4"
+            else features if features is not None else {"h6"}
+        )
         settings = Settings(
             database_path=Path(temp_dir) / "memory.db",
             api_key=None,
@@ -61,6 +68,21 @@ def evaluate(
             candidate_limit=candidate_limit,
             dense_mode=dense_mode,
             dense_cache_dir=dense_cache_dir,
+            evidence_gate="deterministic" if "h5" in enabled else "off",
+            temporal_state_mode="deterministic" if "h1" in enabled else "off",
+            derived_memory_mode=(
+                "deterministic"
+                if "h2" in enabled
+                else "index"
+                if "h2index" in enabled
+                else "projection"
+                if "h2projection" in enabled
+                else "off"
+            ),
+            path_validation_mode="deterministic" if "h3" in enabled else "off",
+            procedural_mode="deterministic" if "h4" in enabled else "off",
+            capability_router_mode="deterministic" if "h6" in enabled else "off",
+            active_search_mode="deterministic" if "h7" in enabled else "off",
         )
         service = MemoryService(settings)
         service.initialize()
@@ -185,6 +207,15 @@ def main() -> None:
     parser.add_argument("--show-failures", type=int, default=0)
     parser.add_argument("--dense-mode", choices=("off", "best_effort", "required"), default="off")
     parser.add_argument("--dense-cache-dir", type=Path, default=Path("data/fastembed-cache"))
+    parser.add_argument("--architecture-mode", choices=("v0.4", "v0.5"), default="v0.5")
+    parser.add_argument(
+        "--features",
+        default="h6",
+        help=(
+            "Comma-separated v0.5 components for public ablation (h1..h7, "
+            "h2index, h2projection); the release default is h6."
+        ),
+    )
     args = parser.parse_args()
     print(
         json.dumps(
@@ -196,6 +227,8 @@ def main() -> None:
                 args.show_failures,
                 args.dense_mode,
                 args.dense_cache_dir,
+                args.architecture_mode,
+                {value.strip() for value in args.features.split(",") if value.strip()},
             ),
             indent=2,
             sort_keys=True,

@@ -43,6 +43,29 @@ def required_llm_settings(tmp_path: Path) -> Settings:
     )
 
 
+def test_v05_release_defaults_enable_only_capability_router(monkeypatch) -> None:
+    for name in (
+        "AML_EVIDENCE_GATE",
+        "AML_TEMPORAL_STATE_MODE",
+        "AML_DERIVED_MEMORY_MODE",
+        "AML_PATH_VALIDATION_MODE",
+        "AML_PROCEDURAL_MODE",
+        "AML_CAPABILITY_ROUTER_MODE",
+        "AML_ACTIVE_SEARCH_MODE",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+    settings = Settings.from_env()
+
+    assert settings.evidence_gate == "off"
+    assert settings.temporal_state_mode == "off"
+    assert settings.derived_memory_mode == "off"
+    assert settings.path_validation_mode == "off"
+    assert settings.procedural_mode == "off"
+    assert settings.capability_router_mode == "deterministic"
+    assert settings.active_search_mode == "off"
+
+
 def add_payload(user_id: str = "user-a") -> dict:
     return {
         "request_id": f"req-{user_id}",
@@ -69,7 +92,7 @@ def test_health_add_and_search_contract(tmp_path: Path) -> None:
     health = client.get("/health")
     assert health.status_code == 200
     assert health.json()["status"] == "ok"
-    assert health.json()["version"] == "0.4.0"
+    assert health.json()["version"] == "0.5.0"
     assert health.json()["dense_mode"] == "off"
 
     payload = add_payload()

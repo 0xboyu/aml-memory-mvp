@@ -324,5 +324,57 @@
       "decision": "keep at most two raw-entity active expansions for non-procedural multihop queries, followed by mandatory H3 path validation",
       "status": "supported_with_scope"
     }
-  ]
+  ],
+  "release_synthesis": {
+    "date": "2026-08-16",
+    "principle": "A fixed diagnostic establishes scoped causality; a release default additionally requires broad external regression safety.",
+    "public_dataset": {
+      "source": "https://github.com/snap-research/locomo/blob/main/data/locomo10.json",
+      "sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+      "temporary_only": true,
+      "eligible_categories": [1, 2, 3],
+      "full_questions": 695,
+      "answer_labels_used_for_ranking": false
+    },
+    "public_reports": [
+      "experiments/results/locomo-public-v04-full.json",
+      "experiments/results/locomo-public-h6-h7-full.json",
+      "experiments/results/locomo-public-h6-full.json"
+    ],
+    "external_validation": {
+      "v0.4_evidence_recall": {
+        "@1": 0.20644718792866942,
+        "@10": 0.532235939643347,
+        "@20": 0.6481481481481481,
+        "@50": 0.8045267489711934,
+        "@100": 0.8292181069958847
+      },
+      "h6_release_evidence_recall": {
+        "@1": 0.20644718792866942,
+        "@10": 0.532235939643347,
+        "@20": 0.6481481481481481,
+        "@50": 0.8045267489711934,
+        "@100": 0.8292181069958847
+      },
+      "h6_h7_evidence_recall": {
+        "@1": 0.20644718792866942,
+        "@10": 0.5384087791495199,
+        "@20": 0.649519890260631,
+        "@50": 0.8004115226337448,
+        "@100": 0.8285322359396433
+      },
+      "interpretation": "H6 exactly preserved every reported aggregate. H7 added small mid-rank micro recall but lost tail recall and did not improve All-evidence@10, @20, or @100, so it is not a release default."
+    },
+    "release_default": {
+      "H1": "off",
+      "H2": "off",
+      "H3": "off",
+      "H4": "off",
+      "H5": "off",
+      "H6": "deterministic",
+      "H7": "off"
+    },
+    "decision": "Release H6 capability-aware sensitive routing only. Preserve H1-H5 and H7 behind explicit opt-in modes as diagnostic-supported research primitives, not as universal claims.",
+    "official_evaluation": "No AML Light or Full evaluation was consumed. Recommend one Light only after GitHub Docker CI passes; preserve v0.4 as rollback."
+  }
 }

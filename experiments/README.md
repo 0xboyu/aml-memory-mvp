@@ -49,3 +49,16 @@ defines its baseline, minimal isolated change, primary metrics, failure checks,
 and pre-registered keep rule. Results and decisions are added after paired A/B
 runs. A component that looks useful in a combined system but lacks an isolated
 gain must be removed or justified by a subsequent ablation.
+
+## Release synthesis
+
+All seven hypotheses produced a scoped gain on their frozen diagnostic, but
+diagnostic support is not sufficient for a release default. A same-file public
+LoCoMo regression exposed substantial candidate pollution and reranking
+trade-offs when the primitives were composed. The v0.5 default therefore keeps
+only `AML_CAPABILITY_ROUTER_MODE=deterministic`; H1-H5 and H7 remain reproducible
+opt-in experiments and default to `off`.
+
+The complete distinction between diagnostic support and external validity is in
+[`V05_RESEARCH_REPORT.md`](../V05_RESEARCH_REPORT.md). Rejected or retired ideas
+are preserved in [`REJECTED_IDEAS.md`](../REJECTED_IDEAS.md).
