@@ -341,6 +341,7 @@
       "experiments/results/locomo-public-h6-h7-full.json",
       "experiments/results/locomo-public-h6-full.json"
     ],
+    "release_diagnostic_report": "experiments/results/v0.5-release-diagnostics.json",
     "external_validation": {
       "v0.4_evidence_recall": {
         "@1": 0.20644718792866942,
@@ -374,6 +375,7 @@
       "H6": "deterministic",
       "H7": "off"
     },
+    "direct_release_ab": "With H1-H5 and H7 off on both sides, v0.4 passed 2/4 dense routing stress cases and H6-only passed 4/4. Search p95 changed from 41.644 to 42.583 ms (1.02x). The original 29-case lexical/dense pass counts and failure sets were identical to v0.4.",
     "decision": "Release H6 capability-aware sensitive routing only. Preserve H1-H5 and H7 behind explicit opt-in modes as diagnostic-supported research primitives, not as universal claims.",
     "official_evaluation": "No AML Light or Full evaluation was consumed. Recommend one Light only after GitHub Docker CI passes; preserve v0.4 as rollback."
   }

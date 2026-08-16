@@ -53,6 +53,26 @@ the original diagnostic, compared with v0.4's 22/29 and 21/29. This is evidence
 that the mechanisms work on the capabilities they isolate, not evidence that
 their universal composition generalizes.
 
+## Version and variant comparison
+
+The rows below deliberately identify their corpus. The historical refined file
+and the current official LoCoMo file are not interchangeable, so no cross-corpus
+delta is claimed.
+
+| Version / variant | Evaluation scope | Evidence@1 | @10 | @100 | Capability evidence |
+|---|---|---:|---:|---:|---|
+| v0.3.0 (`a28e0ad`) | LoCoMo Refined, 578 questions | 15.05% | 36.57% | 86.06% | Predates the frozen v0.5 diagnostic |
+| v0.4 (`282080d`) | Same refined file | 24.47% | 59.28% | 86.70% | Original diagnostic: 22/29 lexical, 21/29 dense |
+| v0.4 | Current official LoCoMo, 695 questions | 20.64% | 53.22% | 82.92% | Release A/B baseline |
+| H1-H7 experimental composition | Current official conversation-0 screen, 80 questions | 9.16% | 30.53% | 35.11% | Original diagnostic: 28/29 lexical, 29/29 dense |
+| H6+H7 experimental ablation | Current official LoCoMo, 695 questions | 20.64% | 53.84% | 82.85% | Mid-rank/tail trade-off; rejected as default |
+| **v0.5 release default: H6 only** | Current official LoCoMo, 695 questions | **20.64%** | **53.22%** | **82.92%** | Original diagnostic unchanged; routing stress 2/4 to 4/4 dense |
+
+The architectural progression is therefore not “v0.5 globally beats v0.4.”
+v0.4 remains the retrieval-quality foundation. v0.5 contributes one
+causally supported capability boundary without changing broad retrieval, while
+preserving the rejected variants as evidence for a future, more precise router.
+
 ## Public external validation
 
 Source: official `snap-research/locomo` `data/locomo10.json`, downloaded only to
@@ -93,6 +113,12 @@ but lost 0.41 at @50 and 0.07 at @100 while All-evidence@10/@20/@100 did
 not improve. That trade-off is insufficient to enable H7 by default. H6 alone
 matched v0.4 on every reported full-public aggregate while improving the frozen
 dense routing stress set from 2/4 to 4/4.
+
+The direct release A/B (all H1-H5/H7 controls off on both sides) confirmed the
+same routing result: v0.4 passed 2/4 and H6-only passed 4/4. Search p95 changed
+from 41.644 ms to 42.583 ms (1.02x), below the 2.0x release ceiling. On the
+original 29-case suite, H6-only exactly preserved v0.4's pass counts and failure
+sets in both lexical and dense modes.
 
 ## Release configuration
 

@@ -182,7 +182,7 @@ python scripts/eval_locomo_retrieval.py /path/to/locomo10.json \
 python scripts/eval_longmemeval_retrieval.py /path/to/longmemeval_s_cleaned.json --per-type 1
 ```
 
-See [BENCHMARKS.md](BENCHMARKS.md) for frozen v0.3 references and controlled v0.4 A/B results. See [V05_RESEARCH_REPORT.md](V05_RESEARCH_REPORT.md) for the v0.5 hypothesis registry, public external validation, release decision, and interpretation limits.
+See [BENCHMARKS.md](BENCHMARKS.md) for frozen v0.3 references and controlled v0.4 A/B results. See [V05_RESEARCH_REPORT.md](V05_RESEARCH_REPORT.md) for the v0.5 hypothesis registry, public external validation, release decision, and interpretation limits. [V05_COMPLETION_AUDIT.md](V05_COMPLETION_AUDIT.md) maps the requested deliverables to authoritative evidence and names the remaining publication gates.
 
 For a formal submission, first bind a Light result to an immutable public Git commit and image tag. Do not move that tag after an evaluation is accepted. The existing `v0.3.0` tag and `codex/v0.4` branch remain unchanged.
 
