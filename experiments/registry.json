@@ -148,6 +148,22 @@
       "minimal_change": "Group rule, exception, applicability, ordered steps, and empirical observations into raw-source-backed packages.",
       "primary_metrics": ["procedural diagnostic pass count", "complete rule/exception/data coverage"],
       "failure_checks": ["wrong rule applicability", "step reordering", "excess unrelated context", "fact recall regression"],
+      "supplemental_diagnostic": {
+        "cases": "experiments/procedural_cases.json",
+        "sha256": "b6bf5a0e079a6ded767f9152d7b0b37efc37da215e333d2afe5c22128900f871",
+        "design": "Frozen before H4 implementation. It tests named-package distractor isolation, explicit step ordering under misleading timestamps, cross-session rule/exception/applicability completeness, and unrelated workflow exclusion.",
+        "baseline_reports": [
+          "experiments/results/h4-baseline-lexical.json",
+          "experiments/results/h4-baseline-dense.json"
+        ]
+      },
+      "next_trial": {
+        "id": "H4a",
+        "implementation_plan": "Build a query-local procedural package only for rule/workflow/empirical modes. Package membership is raw-memory-backed: if the query names an explicit entity and at least one candidate shares it, reject candidates containing only different explicit entities; otherwise fall back. Render workflow packages by explicit step number when present, while preserving score order for unnumbered evidence.",
+        "ablation_plan": "Compare package-scope filtering alone, step-order rendering alone, and their combination. Each retained component must independently improve its intended frozen case and preserve the cross-session completeness control plus original fact/procedural cases.",
+        "keep_rule": "Original H4 rule across both suites, no original procedural/fact regression, no more output blocks than top_k, and Search p95 below 2.0x."
+      },
+      "supplemental_baseline_result": "With H1/H2/H3/H5 retained and H4 absent, lexical and dense both passed 1/4. Cross-session completeness passed; both failed named-policy scope, step-number chronology, and named-workflow scope.",
       "keep_rule": "Keep only if at least one currently failing procedural case improves with no procedural regression and output remains within the existing context budget.",
       "status": "preregistered",
       "result": null,
