@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "variant": "h7-baseline-dense",
-  "created_at": "2026-08-16T08:18:25.835053+00:00",
+  "variant": "h7-baseline-v2-dense",
+  "created_at": "2026-08-16T08:19:47.223898+00:00",
   "configuration": {
     "dense_mode": "required",
     "candidate_limit": 400,
@@ -16,27 +16,27 @@
   },
   "summary": {
     "cases": 3,
-    "passed": 2,
-    "pass_rate": 0.6667,
-    "add_ms_mean_per_session": 93.748,
-    "add_ms_p95_per_session": 12.567,
-    "add_ms_max_per_session": 1181.478,
-    "search_ms_mean": 33.584,
-    "search_ms_p95": 44.835,
-    "search_ms_max": 44.835
+    "passed": 3,
+    "pass_rate": 1.0,
+    "add_ms_mean_per_session": 94.082,
+    "add_ms_p95_per_session": 11.641,
+    "add_ms_max_per_session": 1185.25,
+    "search_ms_mean": 33.78,
+    "search_ms_p95": 43.902,
+    "search_ms_max": 43.902
   },
   "by_capability": {
     "evidence_path": {
       "cases": 3,
-      "passed": 2,
-      "pass_rate": 0.6667
+      "passed": 3,
+      "pass_rate": 1.0
     }
   },
   "by_hypothesis": {
     "H7": {
       "cases": 3,
-      "passed": 2,
-      "pass_rate": 0.6667
+      "passed": 3,
+      "pass_rate": 1.0
     }
   },
   "results": [
@@ -50,8 +50,8 @@
       "passed": true,
       "failures": [],
       "result_blocks": 5,
-      "add_ms": 1224.743,
-      "search_ms": 44.835,
+      "add_ms": 1227.493,
+      "search_ms": 43.902,
       "evidence_preview": [
         "[mem_76b254832bb2157bc4a92dfa | user | 2024-01-01T00:00:00Z] Alice's mentor is Bob Chen.",
         "[mem_da87e20368d91f06f8ad2d80 | user | 2024-01-05T00:00:00Z] Aurora has terminal location Reykjavik.",
@@ -68,8 +68,8 @@
       "passed": true,
       "failures": [],
       "result_blocks": 5,
-      "add_ms": 59.683,
-      "search_ms": 31.251,
+      "add_ms": 61.563,
+      "search_ms": 32.41,
       "evidence_preview": [
         "[mem_4e408106b578ef802074edd9 | user | 2024-01-01T00:00:00Z] Alice's mentor is Bob Chen.",
         "[mem_9f3eccf3ca7ca5eebf9ec529 | user | 2024-01-05T00:00:00Z] Aurora has terminal location Reykjavik.",
@@ -83,13 +83,11 @@
         "H7"
       ],
       "description": "Stop without drifting when the root has no expandable link to the recalled endpoint.",
-      "passed": false,
-      "failures": [
-        "missing evidence: 'mentor is Bob Chen'"
-      ],
+      "passed": true,
+      "failures": [],
       "result_blocks": 0,
-      "add_ms": 28.041,
-      "search_ms": 24.667,
+      "add_ms": 28.089,
+      "search_ms": 25.029,
       "evidence_preview": []
     }
   ]

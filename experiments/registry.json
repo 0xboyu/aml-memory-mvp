@@ -294,7 +294,8 @@
       "failure_checks": ["query drift", "distractor amplification", "unbounded work", "duplicate evidence"],
       "supplemental_diagnostic": {
         "cases": "experiments/active_search_cases.json",
-        "sha256": "5962eb86c6100f3ba38621e4653875ff16bd880988987aed170abf06b7eeeb24",
+        "sha256": "3d0e085c7d9e7149875cbf1bb5e2dfdda15cbaa3e5bfbe5b3eb22f3f5e38c749",
+        "retired_v1_sha256": "5962eb86c6100f3ba38621e4653875ff16bd880988987aed170abf06b7eeeb24",
         "design": "Frozen before H7 implementation. The endpoint is initially query-relevant but disconnected from the root. Two raw-entity expansions are required to close the path; a disconnected branch and a no-link control test drift.",
         "baseline_reports": [
           "experiments/results/h7-baseline-lexical.json",
@@ -308,6 +309,7 @@
         "keep_rule": "Original H7 rule: improve at least one unresolved chain, keep invalid/missing-path controls passing, hard cap at two iterations, no original regression, and Search p95 below 2.5x."
       },
       "diagnostic_v1_result": "Before H7 implementation, lexical passed 0/3 and dense 2/3. The two expansion cases behaved as intended, but active_missing_chain_control failed in both because retained H5 correctly returned an empty set for a missing requested location while the case incorrectly required an incomplete relation row. V1 hash and reports are retained; correct the control to empty=true, change the hash, and rerun baseline before intervention.",
+      "supplemental_baseline_result": "On corrected frozen v2, lexical passed 1/3: the no-link control passed while both two-expansion chains failed. Dense already passed 3/3, so H7 has no demonstrated dense headroom on this small suite and must justify itself through lexical improvement without dense/original regression.",
       "keep_rule": "Keep only if at least one unresolved multi-step case improves, invalid-path cases do not regress, iteration count is at most two, and Search p95 stays below 2.5x baseline.",
       "status": "preregistered",
       "result": null,

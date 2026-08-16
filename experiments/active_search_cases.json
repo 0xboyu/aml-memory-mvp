@@ -44,6 +44,6 @@
     ],
     "query": "What is the terminal location on Alice's mentor chain?",
     "top_k": 5,
-    "expect": {"include": ["mentor is Bob Chen"], "exclude": ["Reykjavik", "Quartz", "Oslo"]}
+    "expect": {"empty": true}
   }
 ]
