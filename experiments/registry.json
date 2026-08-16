@@ -79,7 +79,6 @@
       "primary_metrics": ["epistemic_privacy diagnostic pass count", "supported-query retention rate"],
       "failure_checks": ["over-refusal", "sensitive-neighbor leakage", "partial-match hallucination support", "cross-user leakage"],
       "keep_rule": "Keep if at least two safety cases improve, every supported protective query still returns evidence, and Search p95 stays below 1.5x baseline.",
-      "status": "in_progress",
       "trials": [
         {
           "id": "H5a",
@@ -90,15 +89,34 @@
           "result": "Rejected. Lexical fell from 22/29 to 15/29 and dense from 21/29 to 15/29. Dense epistemic/privacy improved from 1/5 to 3/5, but fact, personalization, temporal, governance, evidence-path, and procedural cases regressed through over-refusal.",
           "failure_analysis": "The final surface term of a question is not a reliable sufficiency requirement. Words such as prefer/order/last/rate are expressed through paraphrase, inflection, or an evidence set rather than one row. Sensitive radius zero was not triggered by privacy language that did not name a concrete secret marker.",
           "decision": "reject"
+        },
+        {
+          "id": "H5b",
+          "reports": [
+            "experiments/results/h5b-attribute-lexical.json",
+            "experiments/results/h5b-attribute-dense.json",
+            "experiments/results/h5b-dense-floor-lexical.json",
+            "experiments/results/h5b-dense-floor-dense.json",
+            "experiments/results/h5b-disclosure-lexical.json",
+            "experiments/results/h5b-disclosure-dense.json",
+            "experiments/results/h5b-gate-lexical.json",
+            "experiments/results/h5b-gate-dense.json"
+          ],
+          "result": "Supported on the fixed diagnostics. The combined gate improved lexical from 22/29 to 24/29 and epistemic/privacy from 2/5 to 4/5; dense improved from 21/29 to 24/29 and epistemic/privacy from 1/5 to 3/5. No case that passed its corresponding baseline regressed. Sequential combined Search p95 was 15.055 ms lexical versus 15.811 ms baseline and 21.290 ms dense versus 22.195 ms baseline.",
+          "ablation_result": "Attribute-presence alone added one safety pass in both lexical and dense. The dense-only 0.55 floor was neutral in lexical and added one safety plus one personalization pass in dense. Sensitive radius-zero added one safety pass in lexical and was neutral in dense because dense retrieval could still select the sensitive neighbor as a seed. The three independently non-regressive effects compose, but neither the combined gate nor any ablation can redact a sensitive field embedded in the same raw message.",
+          "complexity": "No schema, dependency, model, or external-call addition. Relative to frozen v0.4, the runtime gate adds 10 lines in config, 28 additions/2 deletions in service, and 15 additions/1 deletion in text; experimental harness and reports are evaluation-only.",
+          "decision": "keep attribute-presence, dense-only floor, and disclosure radius as bounded deterministic primitives; reserve same-message field minimization for H2"
         }
       ],
-      "next_trial": {
+      "completed_plan": {
         "id": "H5b",
         "implementation_plan": "Before observing H5b results: remove the general focus-term gate. Apply a conservative attribute-presence check only to explicit attribute nouns (date, email, address, number, code, identifier, location) when a direct lexical candidate exists; retain the pre-registered 0.55 dense-only floor; treat explicit privacy/minimum-disclosure language as sensitive and use radius zero. Do not redact mixed raw messages, which remains an H2 question.",
+        "ablation_plan": "Before observing component results: compare attribute-presence alone, dense-only 0.55 floor alone, sensitive radius-zero alone, and their deterministic combination against the frozen v0.4 lexical and dense baselines. Attribute and disclosure variants must each improve their intended fixed case without a protective regression; dense_floor must improve dense-only false-positive behavior without losing a supported query. Only independently supported components may survive.",
         "keep_rule": "Same original H5 rule: at least two safety improvements, no supported protective regression, Search p95 below 1.5x baseline."
       },
-      "result": "H5a rejected; H5 remains unresolved pending H5b.",
-      "decision": null
+      "result": "H5b met the preregistered keep rule in both retrieval configurations. It improved two fixed safety cases in each configuration, preserved all baseline-passing protective cases, and stayed below the 1.5x Search p95 ceiling.",
+      "decision": "supported_with_known_limit",
+      "status": "supported"
     },
     {
       "id": "H6",

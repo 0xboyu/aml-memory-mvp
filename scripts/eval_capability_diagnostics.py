@@ -213,7 +213,11 @@ def main() -> None:
     parser.add_argument("--dense-mode", choices=("off", "best_effort", "required"), default="off")
     parser.add_argument("--dense-cache-dir", type=Path, default=Path("data/fastembed-cache"))
     parser.add_argument("--candidate-limit", type=int, default=400)
-    parser.add_argument("--evidence-gate", choices=("off", "deterministic"), default="off")
+    parser.add_argument(
+        "--evidence-gate",
+        choices=("off", "attribute", "dense_floor", "disclosure", "deterministic"),
+        default="off",
+    )
     parser.add_argument("--output", type=Path)
     args = parser.parse_args()
     report = evaluate(args)

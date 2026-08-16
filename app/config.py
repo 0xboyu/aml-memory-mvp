@@ -34,8 +34,13 @@ class Settings:
         if dense_mode not in {"off", "best_effort", "required"}:
             raise ValueError("AML_DENSE_MODE must be off, best_effort, or required")
         evidence_gate = os.getenv("AML_EVIDENCE_GATE", "off").strip().lower()
-        if evidence_gate not in {"off", "deterministic"}:
-            raise ValueError("AML_EVIDENCE_GATE must be off or deterministic")
+        if evidence_gate not in {
+            "off", "attribute", "dense_floor", "disclosure", "deterministic",
+        }:
+            raise ValueError(
+                "AML_EVIDENCE_GATE must be off, attribute, dense_floor, disclosure, "
+                "or deterministic"
+            )
         return cls(
             database_path=Path(os.getenv("AML_DATABASE_PATH", "data/memory.db")),
             api_key=os.getenv("AML_API_KEY") or None,

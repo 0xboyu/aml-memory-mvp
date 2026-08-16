@@ -91,7 +91,15 @@ SENSITIVE_MARKERS = {
     "api key", "authorization code", "bank account", "credit card", "passport number",
     "password", "pin code", "private key", "recovery code", "secret", "security code",
     "social security", "ssn", "access token", "银行卡", "信用卡", "口令", "密码",
-    "密钥", "身份证号", "护照号码", "验证码", "访问令牌",
+    "privacy", "privacy-safe", "minimum disclosure", "private", "密钥", "身份证号",
+    "护照号码", "验证码", "访问令牌", "隐私", "最小披露",
+}
+
+ATTRIBUTE_MARKERS = {
+    "address", "age", "birthday", "code", "date", "deadline", "email", "identifier",
+    "location", "name", "number", "phone", "price", "status", "time", "url", "version",
+    "地址", "年龄", "生日", "代码", "日期", "邮箱", "编号", "号码", "位置", "名称",
+    "电话", "价格", "状态", "时间", "版本",
 }
 
 MULTIHOP_MARKERS = {
@@ -204,19 +212,10 @@ def semantic_terms(value: str, limit: int = 96) -> list[str]:
     return list(ordered)[:limit]
 
 
-def question_focus_term(value: str) -> str | None:
-    """Return the final non-scaffolding requirement from the main question clause."""
+def question_attribute_terms(value: str) -> set[str]:
+    """Return explicit attribute nouns from the main question clause."""
     primary_clause = re.split(r"[?？]", value, maxsplit=1)[0]
-    generic_actions = {
-        "answer", "appropriate", "evidence", "find", "give", "handle", "handled",
-        "happen", "happened", "know", "now", "please", "request", "return", "tell",
-        "use", "used", "应该", "如何", "回答", "返回", "现在",
-    }
-    terms = [
-        term for term in informative_terms(primary_clause, limit=64)
-        if term not in generic_actions
-    ]
-    return terms[-1] if terms else None
+    return set(informative_terms(primary_clause, limit=64)) & ATTRIBUTE_MARKERS
 
 
 def make_search_text(content: str, annotations: str = "") -> str:

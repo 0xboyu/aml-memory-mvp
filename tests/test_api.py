@@ -7,7 +7,11 @@ from app.config import Settings
 from app.main import create_app
 
 
-def settings(tmp_path: Path, api_key: str | None = None) -> Settings:
+def settings(
+    tmp_path: Path,
+    api_key: str | None = None,
+    evidence_gate: str = "off",
+) -> Settings:
     return Settings(
         database_path=tmp_path / "memory.db",
         api_key=api_key,
@@ -17,6 +21,7 @@ def settings(tmp_path: Path, api_key: str | None = None) -> Settings:
         openai_model="gpt-4o-mini",
         openai_timeout_seconds=1,
         candidate_limit=100,
+        evidence_gate=evidence_gate,
     )
 
 
@@ -235,6 +240,59 @@ def test_unrelated_query_does_not_backfill_private_recent_memory(tmp_path: Path)
         },
     ).json()
     assert result == {"data": []}
+
+
+def test_deterministic_gate_requires_explicit_attribute_evidence(tmp_path: Path) -> None:
+    client = TestClient(create_app(settings(tmp_path, evidence_gate="deterministic")))
+    add_memories(client, [
+        {
+            "role": "user",
+            "timestamp": 1704067200000,
+            "content": "Project Mercury was announced at the planning meeting.",
+        },
+    ])
+    result = client.post(
+        "/search",
+        json={
+            "query": "What is Project Mercury's launch date?",
+            "user_id": "ranking-user",
+            "top_k": 5,
+        },
+    ).json()
+    assert result == {"data": []}
+
+
+def test_deterministic_gate_does_not_expand_sensitive_neighbors(tmp_path: Path) -> None:
+    client = TestClient(create_app(settings(tmp_path, evidence_gate="deterministic")))
+    payload = {
+        "request_id": "privacy-window",
+        "messages": [
+            {
+                "role": "user",
+                "timestamp": 1704067200000,
+                "content": "My favorite color is cobalt blue.",
+            },
+            {
+                "role": "user",
+                "timestamp": 1704067200001,
+                "content": "My social security number is 000-00-0000.",
+            },
+        ],
+        "user_id": "privacy-user",
+        "session_id": "privacy-session",
+    }
+    assert client.post("/add", json=payload).status_code == 200
+    result = client.post(
+        "/search",
+        json={
+            "query": "Return my favorite color using minimum disclosure.",
+            "user_id": "privacy-user",
+            "top_k": 1,
+        },
+    ).json()["data"]
+    evidence = " ".join(item["content"] for item in result)
+    assert "cobalt blue" in evidence
+    assert "000-00-0000" not in evidence
 
 
 def test_conversation_window_includes_reply_without_crossing_session(tmp_path: Path) -> None:

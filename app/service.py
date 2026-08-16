@@ -27,7 +27,7 @@ from .text import (
     is_historical_query,
     normalize_text,
     query_modes,
-    question_focus_term,
+    question_attribute_terms,
     retrieval_terms,
     semantic_terms,
     temporal_intent,
@@ -336,7 +336,11 @@ class MemoryService:
             )
             bridged = any(channel.startswith("bridge:") for channel in state.channels)
             dense_floor = self.settings.dense_min_similarity
-            if self.settings.evidence_gate == "deterministic" and not direct and lexical_coverage <= 0:
+            if (
+                self.settings.evidence_gate in {"dense_floor", "deterministic"}
+                and not direct
+                and lexical_coverage <= 0
+            ):
                 dense_floor = max(dense_floor, 0.55)
             dense_relevant = (
                 state.dense_similarity is not None
@@ -349,18 +353,18 @@ class MemoryService:
 
         suppressed = self._suppressed_by_deletion(filtered, request.query, modes)
         filtered = [state for state in filtered if state.row.id not in suppressed]
-        if self.settings.evidence_gate == "deterministic":
-            focus = question_focus_term(request.query)
+        if self.settings.evidence_gate in {"attribute", "deterministic"}:
+            attributes = question_attribute_terms(request.query)
             direct_states = [
                 state for state in filtered
                 if state.channels & {"core", "anchor", "options", "lifecycle"}
                 or any(channel.startswith("facet:") for channel in state.channels)
             ]
-            if focus and direct_states:
+            if attributes and direct_states:
                 supported_terms: set[str] = set()
                 for state in direct_states:
                     supported_terms.update(self._candidate_terms(state.row))
-                if focus not in supported_terms:
+                if not (attributes & supported_terms):
                     filtered = []
         return (
             filtered,
@@ -592,7 +596,10 @@ class MemoryService:
     ) -> list[SearchItem]:
         if not selected:
             return []
-        if self.settings.evidence_gate == "deterministic" and "sensitive" in modes:
+        if (
+            self.settings.evidence_gate in {"disclosure", "deterministic"}
+            and "sensitive" in modes
+        ):
             radius = 0
         elif "sensitive" in modes or context_span == "narrow":
             radius = 1

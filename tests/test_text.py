@@ -7,7 +7,7 @@ from app.text import (
     fts_query,
     fts_group_query,
     informative_terms,
-    question_focus_term,
+    question_attribute_terms,
     lexical_terms,
     retrieval_terms,
     semantic_terms,
@@ -68,7 +68,7 @@ def test_bridge_terms_extract_new_entity_without_reusing_query_entity() -> None:
     assert "alice" not in terms
 
 
-def test_question_focus_term_ignores_followup_instructions() -> None:
-    assert question_focus_term("What is Project Mercury's launch date?") == "date"
-    assert question_focus_term("What is my recovery email? Return only evidence.") == "email"
-    assert question_focus_term("What happened after the office move?") == "move"
+def test_question_attribute_terms_are_conservative() -> None:
+    assert question_attribute_terms("What is Project Mercury's launch date?") == {"date"}
+    assert question_attribute_terms("What is my recovery email? Return only evidence.") == {"email"}
+    assert question_attribute_terms("What happened after the office move?") == set()
