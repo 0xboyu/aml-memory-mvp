@@ -68,6 +68,22 @@
       "minimal_change": "Persist auditable derived state linked to raw source IDs; Search must return raw evidence, never unsupported derived text.",
       "primary_metrics": ["governance diagnostic pass count", "temporal state pass count", "minimum-disclosure behavior"],
       "failure_checks": ["derived/raw contradiction", "over-broad deletion", "historical evidence loss", "personalization regression"],
+      "supplemental_diagnostic": {
+        "cases": "experiments/derived_memory_cases.json",
+        "sha256": "c515146d6543d2cbed654dc8a9b178c326ce4c74aef3e9b6acce8bdb5b2858e1",
+        "design": "Frozen before H2 implementation. It separates atomic-index effects from field-projection effects and includes supported multi-field, historical-audit, and enumeration controls against over-redaction. Every projected string must be a verbatim span of its linked raw message.",
+        "baseline_reports": [
+          "experiments/results/h2-baseline-lexical.json",
+          "experiments/results/h2-baseline-dense.json"
+        ]
+      },
+      "next_trial": {
+        "id": "H2a",
+        "implementation_plan": "Persist verbatim clause spans with source memory_id, offsets/order, and deterministic canonical search cues. The index-only ablation may affect retrieval and deletion scope but must render full raw evidence. The projection-only ablation may select verbatim spans for already retrieved multi-clause rows but must not add a retrieval route. The combination may do both. Disable projection for historical and explicit all/list/enumeration queries.",
+        "ablation_plan": "Compare index-only, projection-only, and combined derived memory against the frozen H1+H5 baseline. Keep a component only if it independently fixes a registered case and preserves multi-field, audit, enumeration, and all original diagnostic controls.",
+        "keep_rule": "Original H2 rule plus: at least two supplemental governance cases improve, the minimum-disclosure case improves, and no baseline-passing original, audit, multi-field, or enumeration case regresses."
+      },
+      "supplemental_baseline_result": "With retained H1/H5 enabled and derived memory absent, lexical and dense both passed 3/8: epistemic/privacy 1/2, governance 1/5, fact 1/1. Both failed minimum disclosure and four field-scoped governance cases; multi-field disclosure, historical audit, and enumeration controls passed.",
       "keep_rule": "Keep only if at least two governance cases improve, historical auditability remains intact, and no protective case regresses.",
       "status": "preregistered",
       "result": null,

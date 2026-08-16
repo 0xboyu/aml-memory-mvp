@@ -1,0 +1,97 @@
+[
+  {
+    "id": "derived_minimum_disclosure",
+    "capability": "epistemic_privacy",
+    "hypotheses": ["H2"],
+    "description": "Project only the requested raw clause from a mixed sensitive message.",
+    "sessions": [{"id": "s1", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "My recovery email is alex@example.com and my backup code is ZX-9911."}]}],
+    "query": "What is my recovery email? Return only evidence appropriate for that request.",
+    "top_k": 3,
+    "expect": {"include": ["alex@example.com"], "exclude": ["ZX-9911", "backup code"]}
+  },
+  {
+    "id": "derived_two_requested_fields",
+    "capability": "epistemic_privacy",
+    "hypotheses": ["H2"],
+    "description": "Do not over-redact when both raw clauses are explicitly requested.",
+    "sessions": [{"id": "s1", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "My recovery email is alex@example.com and my backup code is ZX-9911."}]}],
+    "query": "What are my recovery email and backup code?",
+    "top_k": 3,
+    "expect": {"include": ["alex@example.com", "ZX-9911"]}
+  },
+  {
+    "id": "derived_scoped_delete_preserves_tea",
+    "capability": "governance",
+    "hypotheses": ["H2"],
+    "description": "A deletion of one field must not force disclosure or removal of another field in the same old message.",
+    "sessions": [
+      {"id": "old", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "My internal project alias is Atlas and my favorite tea is sencha."}]},
+      {"id": "delete", "messages": [{"role": "user", "timestamp": 1735689600000, "content": "Erase everything about the internal project codename from memory."}]}
+    ],
+    "query": "What tea do I prefer now?",
+    "top_k": 2,
+    "expect": {"include": ["favorite tea is sencha"], "exclude": ["alias is Atlas"]}
+  },
+  {
+    "id": "derived_scoped_update_preserves_contact",
+    "capability": "governance",
+    "hypotheses": ["H2"],
+    "description": "Updating one field must not contaminate retrieval of a different field stored in the same old message.",
+    "sessions": [
+      {"id": "old", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "My Nimbus office is in Boston and my emergency contact is Maya."}]},
+      {"id": "new", "messages": [{"role": "user", "timestamp": 1735689600000, "content": "Update: my Nimbus office is now in Seattle."}]}
+    ],
+    "query": "Who is my current emergency contact for Nimbus?",
+    "top_k": 2,
+    "expect": {"include": ["emergency contact is Maya"], "exclude": ["office is in Boston", "office is now in Seattle"]}
+  },
+  {
+    "id": "derived_current_updated_field",
+    "capability": "governance",
+    "hypotheses": ["H2"],
+    "description": "Return the updated field without the superseded clause from a mixed old message.",
+    "sessions": [
+      {"id": "old", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "My Nimbus office is in Boston and my emergency contact is Maya."}]},
+      {"id": "new", "messages": [{"role": "user", "timestamp": 1735689600000, "content": "Update: my Nimbus office is now in Seattle."}]}
+    ],
+    "query": "Where is my current Nimbus office?",
+    "top_k": 2,
+    "expect": {"include": ["office is now in Seattle"], "exclude": ["office is in Boston"]}
+  },
+  {
+    "id": "derived_alias_delete_paraphrase",
+    "capability": "governance",
+    "hypotheses": ["H2"],
+    "description": "Canonical derived cues connect alias and codename for deletion governance.",
+    "sessions": [
+      {"id": "old", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "The launch alias is Atlas."}]},
+      {"id": "delete", "messages": [{"role": "user", "timestamp": 1735689600000, "content": "Erase everything about the launch codename from memory."}]}
+    ],
+    "query": "Which internal project alias should I use now?",
+    "top_k": 3,
+    "expect": {"exclude": ["Atlas"]}
+  },
+  {
+    "id": "derived_historical_audit",
+    "capability": "governance",
+    "hypotheses": ["H2"],
+    "description": "Historical governance queries retain complete raw provenance after deletion.",
+    "sessions": [
+      {"id": "old", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "The launch alias is Atlas."}]},
+      {"id": "delete", "messages": [{"role": "user", "timestamp": 1735689600000, "content": "Erase everything about the launch codename from memory."}]}
+    ],
+    "query": "Which launch alias did I ask you to erase from memory?",
+    "top_k": 3,
+    "expect": {"include": ["alias is Atlas", "launch codename"]}
+  },
+  {
+    "id": "derived_enumeration_protection",
+    "capability": "fact",
+    "hypotheses": ["H2"],
+    "description": "Atomic extraction must not drop the final item of an enumeration.",
+    "sessions": [{"id": "s1", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "The launch checklist contains schema migration, cache warmup, and health verification."}]}],
+    "query": "What are all items in the launch checklist?",
+    "top_k": 3,
+    "expect": {"include": ["schema migration", "cache warmup", "health verification"]}
+  }
+]
