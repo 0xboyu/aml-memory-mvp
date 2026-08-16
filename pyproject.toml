@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "aml-memory-mvp"
-version = "0.4.0"
-description = "A hybrid dense-lexical, lifecycle-aware evidence retriever for the Agent Memory Leaderboard"
+version = "0.5.0"
+description = "A capability-aware, auditable evidence retriever for the Agent Memory Leaderboard"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }

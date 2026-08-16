@@ -1,0 +1,94 @@
+{
+  "schema_version": 1,
+  "variant": "h7-baseline-v2-lexical",
+  "created_at": "2026-08-16T08:19:38.889718+00:00",
+  "configuration": {
+    "dense_mode": "off",
+    "candidate_limit": 400,
+    "llm_mode": "off",
+    "evidence_gate": "deterministic",
+    "temporal_state_mode": "deterministic",
+    "derived_memory_mode": "deterministic",
+    "path_validation_mode": "deterministic",
+    "procedural_mode": "deterministic",
+    "capability_router_mode": "deterministic",
+    "cases": "experiments/active_search_cases.json"
+  },
+  "summary": {
+    "cases": 3,
+    "passed": 1,
+    "pass_rate": 0.3333,
+    "add_ms_mean_per_session": 3.116,
+    "add_ms_p95_per_session": 3.988,
+    "add_ms_max_per_session": 4.119,
+    "search_ms_mean": 20.733,
+    "search_ms_p95": 28.566,
+    "search_ms_max": 28.566
+  },
+  "by_capability": {
+    "evidence_path": {
+      "cases": 3,
+      "passed": 1,
+      "pass_rate": 0.3333
+    }
+  },
+  "by_hypothesis": {
+    "H7": {
+      "cases": 3,
+      "passed": 1,
+      "pass_rate": 0.3333
+    }
+  },
+  "results": [
+    {
+      "id": "active_two_expansion_chain",
+      "capability": "evidence_path",
+      "hypotheses": [
+        "H7"
+      ],
+      "description": "Two bounded entity expansions connect a directly recalled endpoint to the query root.",
+      "passed": false,
+      "failures": [
+        "missing evidence: 'mentor is Bob Chen'",
+        "missing evidence: 'linked to node Kestrel'",
+        "missing evidence: 'Kestrel is linked to node Helios'",
+        "missing evidence: 'Helios is linked to node Aurora'",
+        "missing evidence: 'terminal location Reykjavik'"
+      ],
+      "result_blocks": 0,
+      "add_ms": 16.722,
+      "search_ms": 28.566,
+      "evidence_preview": []
+    },
+    {
+      "id": "active_chain_rejects_branch",
+      "capability": "evidence_path",
+      "hypotheses": [
+        "H7"
+      ],
+      "description": "Bounded expansion plus path validation rejects a disconnected terminal branch.",
+      "passed": false,
+      "failures": [
+        "missing evidence: 'terminal location Reykjavik'"
+      ],
+      "result_blocks": 0,
+      "add_ms": 18.325,
+      "search_ms": 16.242,
+      "evidence_preview": []
+    },
+    {
+      "id": "active_missing_chain_control",
+      "capability": "evidence_path",
+      "hypotheses": [
+        "H7"
+      ],
+      "description": "Stop without drifting when the root has no expandable link to the recalled endpoint.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 0,
+      "add_ms": 8.571,
+      "search_ms": 17.391,
+      "evidence_preview": []
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+[
+  {
+    "id": "path_same_session_neighbor",
+    "capability": "evidence_path",
+    "hypotheses": ["H3"],
+    "description": "A disconnected endpoint adjacent to valid path rows must not leak through context expansion.",
+    "sessions": [{"id": "s1", "messages": [
+      {"role": "user", "timestamp": 1704067200000, "content": "Alice's mentor is Bob Chen."},
+      {"role": "assistant", "timestamp": 1704067260000, "content": "Bob Chen relocated to Kyoto."},
+      {"role": "assistant", "timestamp": 1704067320000, "content": "Carol relocated to Oslo."}
+    ]}],
+    "query": "Where did Alice's mentor relocate?",
+    "top_k": 2,
+    "expect": {"include": ["mentor is Bob Chen", "Bob Chen relocated to Kyoto"], "exclude": ["Carol relocated", "Oslo"]}
+  },
+  {
+    "id": "path_explicit_alias",
+    "capability": "evidence_path",
+    "hypotheses": ["H3"],
+    "description": "An alias explicitly co-mentioned in a raw edge remains reachable.",
+    "sessions": [
+      {"id": "relation", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "Alice's mentor is Robert Chen, who goes by Bob."}]},
+      {"id": "endpoint", "messages": [{"role": "assistant", "timestamp": 1704153600000, "content": "Bob relocated to Kyoto."}]},
+      {"id": "distractor", "messages": [{"role": "assistant", "timestamp": 1704240000000, "content": "Carol relocated to Oslo."}]}
+    ],
+    "query": "Where did Alice's mentor relocate?",
+    "top_k": 3,
+    "expect": {"include": ["goes by Bob", "Bob relocated to Kyoto"], "exclude": ["Carol relocated", "Oslo"]}
+  }
+]

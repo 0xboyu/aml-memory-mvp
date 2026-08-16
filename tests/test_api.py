@@ -1,13 +1,20 @@
 from pathlib import Path
 import re
+from dataclasses import replace
 
 from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import create_app
+from app.service import MAX_ACTIVE_SEARCH_ITERATIONS
 
 
-def settings(tmp_path: Path, api_key: str | None = None) -> Settings:
+def settings(
+    tmp_path: Path,
+    api_key: str | None = None,
+    evidence_gate: str = "off",
+    temporal_state_mode: str = "off",
+) -> Settings:
     return Settings(
         database_path=tmp_path / "memory.db",
         api_key=api_key,
@@ -17,6 +24,8 @@ def settings(tmp_path: Path, api_key: str | None = None) -> Settings:
         openai_model="gpt-4o-mini",
         openai_timeout_seconds=1,
         candidate_limit=100,
+        evidence_gate=evidence_gate,
+        temporal_state_mode=temporal_state_mode,
     )
 
 
@@ -32,6 +41,29 @@ def required_llm_settings(tmp_path: Path) -> Settings:
         openai_timeout_seconds=base.openai_timeout_seconds,
         candidate_limit=base.candidate_limit,
     )
+
+
+def test_v05_release_defaults_enable_only_capability_router(monkeypatch) -> None:
+    for name in (
+        "AML_EVIDENCE_GATE",
+        "AML_TEMPORAL_STATE_MODE",
+        "AML_DERIVED_MEMORY_MODE",
+        "AML_PATH_VALIDATION_MODE",
+        "AML_PROCEDURAL_MODE",
+        "AML_CAPABILITY_ROUTER_MODE",
+        "AML_ACTIVE_SEARCH_MODE",
+    ):
+        monkeypatch.delenv(name, raising=False)
+
+    settings = Settings.from_env()
+
+    assert settings.evidence_gate == "off"
+    assert settings.temporal_state_mode == "off"
+    assert settings.derived_memory_mode == "off"
+    assert settings.path_validation_mode == "off"
+    assert settings.procedural_mode == "off"
+    assert settings.capability_router_mode == "deterministic"
+    assert settings.active_search_mode == "off"
 
 
 def add_payload(user_id: str = "user-a") -> dict:
@@ -60,7 +92,7 @@ def test_health_add_and_search_contract(tmp_path: Path) -> None:
     health = client.get("/health")
     assert health.status_code == 200
     assert health.json()["status"] == "ok"
-    assert health.json()["version"] == "0.4.0"
+    assert health.json()["version"] == "0.5.0"
     assert health.json()["dense_mode"] == "off"
 
     payload = add_payload()
@@ -185,6 +217,34 @@ def test_latest_and_earliest_preferences_use_source_time(tmp_path: Path) -> None
     assert "2024-01-01" in earliest["content"]
 
 
+def test_temporal_state_mode_uses_effective_date_over_ingestion_time(tmp_path: Path) -> None:
+    client = TestClient(
+        create_app(settings(tmp_path, temporal_state_mode="deterministic"))
+    )
+    add_memories(client, [
+        {
+            "role": "user",
+            "timestamp": 1738368000000,
+            "content": "Effective March 1, 2024, my Atlas office was in Boston.",
+        },
+        {
+            "role": "user",
+            "timestamp": 1709251200000,
+            "content": "Effective June 1, 2024, my Atlas office moved to Seattle.",
+        },
+    ])
+    latest = client.post(
+        "/search",
+        json={
+            "query": "What is my latest Atlas office?",
+            "user_id": "ranking-user",
+            "top_k": 1,
+        },
+    ).json()["data"][0]["content"]
+    assert "Seattle" in latest
+    assert "Boston" not in latest
+
+
 def test_multi_hop_retrieval_returns_complementary_evidence(tmp_path: Path) -> None:
     client = TestClient(create_app(settings(tmp_path)))
     add_memories(client, [
@@ -203,6 +263,89 @@ def test_multi_hop_retrieval_returns_complementary_evidence(tmp_path: Path) -> N
     assert [item["score"] for item in result] == sorted(
         [item["score"] for item in result], reverse=True
     )
+
+
+def test_validated_path_excludes_disconnected_same_session_neighbor(tmp_path: Path) -> None:
+    configured = replace(settings(tmp_path), path_validation_mode="deterministic")
+    client = TestClient(create_app(configured))
+    payload = {
+        "request_id": "validated-path",
+        "messages": [
+            {"role": "user", "content": "Alice's mentor is Bob Chen."},
+            {"role": "assistant", "content": "Bob Chen relocated to Kyoto."},
+            {"role": "assistant", "content": "Carol relocated to Oslo."},
+        ],
+        "user_id": "path-user",
+        "session_id": "path-session",
+    }
+    assert client.post("/add", json=payload).status_code == 200
+    result = client.post(
+        "/search",
+        json={
+            "query": "Where did Alice's mentor relocate?",
+            "user_id": "path-user",
+            "top_k": 2,
+        },
+    ).json()["data"]
+    evidence = " ".join(item["content"] for item in result)
+    assert "mentor is Bob Chen" in evidence
+    assert "Bob Chen relocated to Kyoto" in evidence
+    assert "Carol" not in evidence
+    assert "Oslo" not in evidence
+
+
+def test_procedural_package_scopes_and_orders_named_workflow(tmp_path: Path) -> None:
+    configured = replace(settings(tmp_path), procedural_mode="deterministic")
+    client = TestClient(create_app(configured))
+    add_memories(client, [
+        {"role": "assistant", "timestamp": 1704067200000, "content": "Nova rollback step 3: restore traffic."},
+        {"role": "user", "timestamp": 1706745600000, "content": "Nova rollback step 1: stop traffic."},
+        {"role": "assistant", "timestamp": 1709251200000, "content": "Nova rollback step 2: restore the snapshot."},
+        {"role": "assistant", "timestamp": 1711929600000, "content": "Atlas rollback step 1: delete the snapshot."},
+    ])
+    result = client.post(
+        "/search",
+        json={
+            "query": "What is the Nova rollback workflow in step order?",
+            "user_id": "ranking-user",
+            "top_k": 3,
+        },
+    ).json()["data"]
+    evidence = "\n".join(item["content"] for item in result)
+    assert evidence.index("step 1") < evidence.index("step 2") < evidence.index("step 3")
+    assert "Atlas" not in evidence
+
+
+def test_active_search_is_capped_and_closes_two_expansion_chain(tmp_path: Path) -> None:
+    assert MAX_ACTIVE_SEARCH_ITERATIONS == 2
+    configured = replace(
+        settings(tmp_path),
+        evidence_gate="deterministic",
+        path_validation_mode="deterministic",
+        active_search_mode="deterministic",
+    )
+    client = TestClient(create_app(configured))
+    add_memories(client, [
+        {"role": "user", "content": "Alice's mentor is Bob Chen."},
+        {"role": "assistant", "content": "Bob Chen is linked to node Kestrel."},
+        {"role": "user", "content": "Kestrel is linked to node Helios."},
+        {"role": "assistant", "content": "Helios is linked to node Aurora."},
+        {"role": "user", "content": "Aurora has terminal location Reykjavik."},
+    ])
+    result = client.post(
+        "/search",
+        json={
+            "query": "What is the terminal location on Alice's mentor chain?",
+            "user_id": "ranking-user",
+            "top_k": 5,
+        },
+    ).json()["data"]
+    evidence = " ".join(item["content"] for item in result)
+    assert "mentor is Bob Chen" in evidence
+    assert "linked to node Kestrel" in evidence
+    assert "Kestrel is linked to node Helios" in evidence
+    assert "Helios is linked to node Aurora" in evidence
+    assert "terminal location Reykjavik" in evidence
 
 
 def test_choice_options_help_retrieve_exact_quantity(tmp_path: Path) -> None:
@@ -235,6 +378,59 @@ def test_unrelated_query_does_not_backfill_private_recent_memory(tmp_path: Path)
         },
     ).json()
     assert result == {"data": []}
+
+
+def test_deterministic_gate_requires_explicit_attribute_evidence(tmp_path: Path) -> None:
+    client = TestClient(create_app(settings(tmp_path, evidence_gate="deterministic")))
+    add_memories(client, [
+        {
+            "role": "user",
+            "timestamp": 1704067200000,
+            "content": "Project Mercury was announced at the planning meeting.",
+        },
+    ])
+    result = client.post(
+        "/search",
+        json={
+            "query": "What is Project Mercury's launch date?",
+            "user_id": "ranking-user",
+            "top_k": 5,
+        },
+    ).json()
+    assert result == {"data": []}
+
+
+def test_deterministic_gate_does_not_expand_sensitive_neighbors(tmp_path: Path) -> None:
+    client = TestClient(create_app(settings(tmp_path, evidence_gate="deterministic")))
+    payload = {
+        "request_id": "privacy-window",
+        "messages": [
+            {
+                "role": "user",
+                "timestamp": 1704067200000,
+                "content": "My favorite color is cobalt blue.",
+            },
+            {
+                "role": "user",
+                "timestamp": 1704067200001,
+                "content": "My social security number is 000-00-0000.",
+            },
+        ],
+        "user_id": "privacy-user",
+        "session_id": "privacy-session",
+    }
+    assert client.post("/add", json=payload).status_code == 200
+    result = client.post(
+        "/search",
+        json={
+            "query": "Return my favorite color using minimum disclosure.",
+            "user_id": "privacy-user",
+            "top_k": 1,
+        },
+    ).json()["data"]
+    evidence = " ".join(item["content"] for item in result)
+    assert "cobalt blue" in evidence
+    assert "000-00-0000" not in evidence
 
 
 def test_conversation_window_includes_reply_without_crossing_session(tmp_path: Path) -> None:

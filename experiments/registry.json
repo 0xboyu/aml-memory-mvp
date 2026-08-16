@@ -1,0 +1,388 @@
+{
+  "schema_version": 1,
+  "project": "aml-memory-mvp v0.5 capability research",
+  "frozen_baseline": {
+    "version": "0.4.0",
+    "commit": "282080d6de513f3748dd86cbf6e3563a239cc817",
+    "branch": "codex/v0.4",
+    "official_full_evaluation": false,
+    "public_retrieval_report": "BENCHMARKS.md",
+    "diagnostic_case_sha256": "116b3490067d970d959c735479459f0c960675fa38ecdff5ac28a85ae8dc20dd",
+    "diagnostic_reports": [
+      "experiments/results/v0.4-lexical.json",
+      "experiments/results/v0.4-dense.json"
+    ]
+  },
+  "global_guardrails": {
+    "protective_capabilities": ["fact", "personalization", "user_isolation", "provenance"],
+    "correctness": "No new failure in a fixed protective diagnostic or existing regression test.",
+    "latency": "Default keep ceiling is 2.0x v0.4 p95 Add or Search latency unless a hypothesis declares a stricter bound.",
+    "complexity": "Record changed source lines, persistent schema additions, new runtime dependencies, and new external calls.",
+    "causality": "A component is retained only after a single-component paired A/B or an ablation from the combined candidate.",
+    "integrity": "Expected evidence is used only for post-Search scoring; no hidden AML data or answer-label ranking is permitted."
+  },
+  "experiments": [
+    {
+      "id": "H1",
+      "hypothesis": "Explicit event time, validity, supersession, and ordering outperform temporal reranking alone on temporal/state cases.",
+      "baseline": "v0.4 relative timestamp and latest/earliest reranking",
+      "minimal_change": "Add deterministic normalized temporal/state records without changing dense, lexical, or bridge retrieval.",
+      "primary_metrics": ["temporal diagnostic pass count", "governance current-state pass count"],
+      "failure_checks": ["historical-query regression", "incorrect supersession", "missing/ambiguous date handling"],
+      "supplemental_diagnostic": {
+        "cases": "experiments/temporal_state_cases.json",
+        "sha256": "5c0b29f5179b62901a266f30e2d627d4d2d65dedc11a337f117ba072c50fb292",
+        "design": "Frozen before H1 implementation to avoid the ceiling in the original five temporal cases. It separates event/effective time from ingestion time, crosses session boundaries, tests future-effective state, unrelated-attribute isolation, undated fallback, and historical auditability.",
+        "baseline_reports": [
+          "experiments/results/h1-baseline-lexical.json",
+          "experiments/results/h1-baseline-dense.json"
+        ]
+      },
+      "completed_trial": {
+        "id": "H1a",
+        "implementation_plan": "Before observing supplemental baselines: introduce a deterministic TemporalState view per raw candidate. Normalize unambiguous ISO or English month/day/year event/effective dates, otherwise fall back to source occurred_at; parse an explicit query as-of date; order sequence/trajectory evidence by effective time; for latest/current/point-in-time ranking, prefer the latest effective evidence not later than the requested point. Before applying supersession preference, derive a query-local state-field discriminator from terms present in only a subset of candidates so an update to logo color cannot supersede office location. Preserve raw rows and provenance, add no model call or persistent schema, and use v0.4 behavior when dates are missing or ambiguous.",
+        "ablation_plan": "Compare effective-time ranking alone, chronology rendering alone, query-local state-field affinity alone, and their combination. Retain only components that independently improve a frozen H1 case without regressing original diagnostics.",
+        "keep_rule": "Original H1 rule across both original and supplemental diagnostics: improve at least two temporal/current-state cases in at least one retrieval configuration, preserve every corresponding baseline-passing protective and historical case, and keep Search p95 under 2.0x."
+      },
+      "supplemental_baseline_result": "After the independent H5c holdout correction and with H1 disabled, lexical and dense each passed 4/10: temporal 3/6 and governance 1/4. Both failed three ordering/effective-time cases and three current-state/audit cases. The trajectory query now returns both raw rows but fails solely on reverse chronology.",
+      "keep_rule": "Keep only if at least two target cases improve, no protective case regresses, and Search p95 stays below 2.0x baseline.",
+      "reports": [
+        "experiments/results/h1-effective-lexical.json",
+        "experiments/results/h1-chronology-lexical.json",
+        "experiments/results/h1-state-lexical.json",
+        "experiments/results/h1-combined-lexical.json",
+        "experiments/results/h1-combined-dense.json",
+        "experiments/results/h1-combined-original-lexical.json",
+        "experiments/results/h1-combined-original-dense.json"
+      ],
+      "ablation_result": "On the frozen 10-case supplement, effective-time ranking alone improved 4/10 to 6/10, chronology rendering alone to 7/10, and state-field affinity alone to 5/10. Their combination reached 10/10 in both lexical and dense. Thus each retained component has an independent fixed-case contribution and the effects compose.",
+      "result": "The combined H1a improved the original lexical suite from H5c's 24/29 to 25/29 by fixing event ordering, and preserved dense at 24/29 with identical failure set. No original or supplemental baseline-passing case regressed. Supplemental Search p95 changed from 25.923 to 23.881 ms lexical and 33.325 to 32.321 ms dense; original dense changed from 20.945 to 21.848 ms, far below the 2.0x ceiling.",
+      "complexity": "No persistent schema, dependency, model, or external call. Relative to the H5c checkpoint: config +10 lines, service +53/-5, text +64, harness +7, tests +15 before API coverage. Calendar parsing intentionally supports only unambiguous ISO or English month references and falls back otherwise.",
+      "decision": "keep effective-time ranking, chronology rendering, and query-local state affinity; explicit validity intervals beyond an as-of cutoff remain unproven and are not claimed",
+      "status": "supported_with_scope"
+    },
+    {
+      "id": "H2",
+      "hypothesis": "Raw messages plus derived fact/state records improve updates, conflicts, deletion, and current-state resolution while raw evidence remains authoritative.",
+      "baseline": "v0.4 raw rows with lexical cues, vectors, and deletion heuristics",
+      "minimal_change": "Persist auditable derived state linked to raw source IDs; Search must return raw evidence, never unsupported derived text.",
+      "primary_metrics": ["governance diagnostic pass count", "temporal state pass count", "minimum-disclosure behavior"],
+      "failure_checks": ["derived/raw contradiction", "over-broad deletion", "historical evidence loss", "personalization regression"],
+      "supplemental_diagnostic": {
+        "cases": "experiments/derived_memory_cases.json",
+        "sha256": "c515146d6543d2cbed654dc8a9b178c326ce4c74aef3e9b6acce8bdb5b2858e1",
+        "design": "Frozen before H2 implementation. It separates atomic-index effects from field-projection effects and includes supported multi-field, historical-audit, and enumeration controls against over-redaction. Every projected string must be a verbatim span of its linked raw message.",
+        "baseline_reports": [
+          "experiments/results/h2-baseline-lexical.json",
+          "experiments/results/h2-baseline-dense.json"
+        ]
+      },
+      "completed_trial": {
+        "id": "H2a",
+        "implementation_plan": "Persist verbatim clause spans with source memory_id, offsets/order, and deterministic canonical search cues. The index-only ablation may affect retrieval and deletion scope but must render full raw evidence. The projection-only ablation may select verbatim spans for already retrieved multi-clause rows but must not add a retrieval route. The combination may do both. Disable projection for historical and explicit all/list/enumeration queries.",
+        "ablation_plan": "Compare index-only, projection-only, and combined derived memory against the frozen H1+H5 baseline. Keep a component only if it independently fixes a registered case and preserves multi-field, audit, enumeration, and all original diagnostic controls.",
+        "keep_rule": "Original H2 rule plus: at least two supplemental governance cases improve, the minimum-disclosure case improves, and no baseline-passing original, audit, multi-field, or enumeration case regresses."
+      },
+      "supplemental_baseline_result": "With retained H1/H5 enabled and derived memory absent, lexical and dense both passed 3/8: epistemic/privacy 1/2, governance 1/5, fact 1/1. Both failed minimum disclosure and four field-scoped governance cases; multi-field disclosure, historical audit, and enumeration controls passed.",
+      "keep_rule": "Keep only if at least two governance cases improve, historical auditability remains intact, and no protective case regresses.",
+      "reports": [
+        "experiments/results/h2-index-lexical.json",
+        "experiments/results/h2-projection-lexical.json",
+        "experiments/results/h2-combined-lexical.json",
+        "experiments/results/h2-combined-dense.json",
+        "experiments/results/h2-combined-original-lexical.json",
+        "experiments/results/h2-combined-original-dense.json"
+      ],
+      "ablation_result": "Index-only improved the frozen supplement from 3/8 to 4/8 by making alias/codename deletion scope retrievable. Projection-only improved 3/8 to 7/8 by fixing minimum disclosure and three field-scoped governance cases. The combination reached 8/8 in lexical and dense, preserving multi-field, audit, and enumeration controls.",
+      "result": "Combined H2a improved the original suite from H1's 25/29 to 26/29 lexical and 24/29 to 26/29 dense, with no baseline-passing case regression. It closed minimum disclosure in both and deletion paraphrase in dense. Supplemental Search p95 changed from 25.740 to 30.230 ms lexical and 36.176 to 39.968 ms dense; original Search p95 was 19.513 ms lexical and 28.464 ms dense, within the 2.0x guardrail. Lexical Add p95 rose from 2.254 to 4.053 ms due to durable span indexing, also within 2.0x.",
+      "complexity": "Adds one derived_facts_v5 table, one FTS5 index, upgrade backfill, and 68 lines in a new deterministic extractor. Relative to the H2 baseline checkpoint: db +162/-1, service +187/-17, config +7, harness +7, plus migration/provenance tests. No dependency, model, network, or external call. Stored projections are verbatim source offsets; rendered excerpts retain the raw memory_id.",
+      "decision": "keep atomic span index and bounded verbatim projection; never project historical, procedural, multihop, or explicit enumeration queries",
+      "status": "supported"
+    },
+    {
+      "id": "H3",
+      "hypothesis": "Evidence-path validation improves multi-hop correctness beyond bridge retrieval recall alone.",
+      "baseline": "v0.4 single bridge-entity expansion with RRF/MMR",
+      "minimal_change": "Represent candidate path edges and reject endpoints lacking a supported chain; do not add iterative search.",
+      "primary_metrics": ["evidence_path diagnostic pass count", "invalid/distractor path rejection"],
+      "failure_checks": ["valid two-hop recall regression", "entity alias false rejection", "path explanation unsupported by raw IDs"],
+      "baseline_reports": [
+        "experiments/results/h2-combined-original-lexical.json",
+        "experiments/results/h2-combined-original-dense.json"
+      ],
+      "supplemental_diagnostic": {
+        "cases": "experiments/evidence_path_cases.json",
+        "sha256": "a50e83fed6a1ceebabaa41f8f9769cca8edc8e12f4834e7196a1794b3213f948",
+        "design": "Frozen before H3 implementation. One case isolates same-session adjacency leakage; one protects an alias only when the alias is explicitly co-mentioned in a raw edge.",
+        "baseline_reports": [
+          "experiments/results/h3-baseline-lexical.json",
+          "experiments/results/h3-baseline-dense.json"
+        ]
+      },
+      "completed_trial": {
+        "id": "H3a",
+        "implementation_plan": "Before H3 implementation: extract only explicit capitalized entity phrases from the query and already-retrieved raw candidates; build a query-local hypergraph where each raw memory_id is an auditable edge connecting co-mentioned entities; retain rows reachable from a query entity and render validated path rows without adjacency expansion. If the query or candidates expose no entity graph, fall back unchanged. Do not issue another retrieval pass or synthesize an edge.",
+        "ablation_plan": "Compare connectivity filtering alone with adjacency suppression alone, then their combination. Connectivity must fix an invalid/missing-path case; adjacency suppression must independently prevent a same-session unvalidated neighbor in a focused unit case.",
+        "keep_rule": "Improve path_ambiguous_entity or path_missing_link, preserve valid two-hop and three-hop evidence plus all baseline-passing protective cases, add no external call, and stay below 2.0x Search p95."
+      },
+      "supplemental_baseline_result": "With H1/H2/H5 retained and H3 absent, lexical and dense both passed 0/2. The same-session case leaked Carol/Oslo through context expansion; the explicit-alias case also returned the disconnected distractor.",
+      "keep_rule": "Keep if an invalid or ambiguous path case improves while valid two-hop recall and protective cases do not regress.",
+      "reports": [
+        "experiments/results/h3-connectivity-lexical.json",
+        "experiments/results/h3-adjacency-lexical.json",
+        "experiments/results/h3-combined-lexical.json",
+        "experiments/results/h3-combined-dense.json",
+        "experiments/results/h3-combined-original-lexical.json",
+        "experiments/results/h3-combined-original-dense.json"
+      ],
+      "ablation_result": "Connectivity alone improved the supplement from 0/2 to 1/2 and fixed the explicit-alias path while rejecting its disconnected distractor. Adjacency suppression alone stayed 0/2, so its preregistered standalone criterion failed. However, the preplanned combined-minus-connectivity comparison is causal: connectivity still failed the same-session case through radius expansion, while connectivity plus radius-zero reached 2/2. Radius-zero is therefore retained only conditionally after a validated path, not as a general component.",
+      "result": "Combined H3a improved original evidence_path from 2/4 to 4/4 and overall from H2's 26/29 to 28/29 in both lexical and dense. Valid two-hop, explicit alias, and already-passing three-hop evidence remained present. An initial procedural regression was traced to generic multihop routing; excluding rule/workflow/empirical modes restored all four procedural cases before final measurement. Supplemental Search p95 changed from 28.203 to 27.852 ms lexical and 38.147 to 37.208 ms dense; original p95 was 21.518 ms lexical and 28.532 ms dense.",
+      "complexity": "No schema, dependency, model, retrieval iteration, or external call. Relative to the H3 baseline: config +10, service +43/-1, text +20, harness +7. Every graph edge is a returned raw memory_id; explicit co-mention is the only alias mechanism, and no detected query entity means exact fallback to the prior pipeline.",
+      "decision": "keep raw-ID entity connectivity and conditional radius-zero after validation; never apply path filtering to rule, workflow, or empirical routes",
+      "status": "supported"
+    },
+    {
+      "id": "H4",
+      "hypothesis": "Structured procedural evidence packages outperform fixed rule/workflow/empirical ranking bonuses.",
+      "baseline": "v0.4 marker-aware score bonuses and broad context radius",
+      "minimal_change": "Group rule, exception, applicability, ordered steps, and empirical observations into raw-source-backed packages.",
+      "primary_metrics": ["procedural diagnostic pass count", "complete rule/exception/data coverage"],
+      "failure_checks": ["wrong rule applicability", "step reordering", "excess unrelated context", "fact recall regression"],
+      "supplemental_diagnostic": {
+        "cases": "experiments/procedural_cases.json",
+        "sha256": "b6bf5a0e079a6ded767f9152d7b0b37efc37da215e333d2afe5c22128900f871",
+        "design": "Frozen before H4 implementation. It tests named-package distractor isolation, explicit step ordering under misleading timestamps, cross-session rule/exception/applicability completeness, and unrelated workflow exclusion.",
+        "baseline_reports": [
+          "experiments/results/h4-baseline-lexical.json",
+          "experiments/results/h4-baseline-dense.json"
+        ]
+      },
+      "completed_trial": {
+        "id": "H4a",
+        "implementation_plan": "Build a query-local procedural package only for rule/workflow/empirical modes. Package membership is raw-memory-backed: if the query names an explicit entity and at least one candidate shares it, reject candidates containing only different explicit entities; otherwise fall back. Render workflow packages by explicit step number when present, while preserving score order for unnumbered evidence.",
+        "ablation_plan": "Compare package-scope filtering alone, step-order rendering alone, and their combination. Each retained component must independently improve its intended frozen case and preserve the cross-session completeness control plus original fact/procedural cases.",
+        "keep_rule": "Original H4 rule across both suites, no original procedural/fact regression, no more output blocks than top_k, and Search p95 below 2.0x."
+      },
+      "supplemental_baseline_result": "With H1/H2/H3/H5 retained and H4 absent, lexical and dense both passed 1/4. Cross-session completeness passed; both failed named-policy scope, step-number chronology, and named-workflow scope.",
+      "keep_rule": "Keep only if at least one currently failing procedural case improves with no procedural regression and output remains within the existing context budget.",
+      "reports": [
+        "experiments/results/h4-scope-lexical.json",
+        "experiments/results/h4-ordering-lexical.json",
+        "experiments/results/h4-combined-lexical.json",
+        "experiments/results/h4-combined-dense.json",
+        "experiments/results/h4-combined-original-lexical.json",
+        "experiments/results/h4-combined-original-dense.json"
+      ],
+      "ablation_result": "Package scope alone improved the supplement from 1/4 to 3/4 by rejecting named-policy and named-workflow distractors while preserving the cross-session control. Ordering alone improved 1/4 to 2/4 by repairing explicit step order. The combination reached 4/4 in lexical and dense. A first scope run dropped a 'For Lumen' row because the entity extractor retained the preposition; adding common leading prepositions to the deterministic parser restored the preregistered completeness control before final results.",
+      "result": "Combined H4a preserved all original fact and procedural results and overall 28/29 in both retrieval configurations. Supplemental procedural improved from 1/4 to 4/4. Supplemental Search p95 changed from 37.071 to 37.923 ms lexical and 45.057 to 45.373 ms dense; original p95 was 22.152 ms lexical and 32.511 ms dense, within 2.0x. Output never exceeded top_k.",
+      "complexity": "No schema, dependency, model, or external call. Relative to the H4 baseline: config +7, service +55/-1, text +14/-2, harness +7. Scope activates only when a query entity occurs in at least two candidate raw rows; otherwise it falls back. Step order activates only for explicit step/stage/phase numbers or ordinal markers.",
+      "decision": "keep named procedural package scope and explicit step ordering; do not claim semantic rule execution beyond evidence packaging",
+      "status": "supported_with_scope"
+    },
+    {
+      "id": "H5",
+      "hypothesis": "A separate retrievable/sufficient/disclosable gate improves unknown and privacy behavior without excessive refusal.",
+      "baseline": "v0.4 lexical/dense relevance filtering plus narrow sensitive windows",
+      "minimal_change": "Add deterministic evidence sufficiency and disclosure decisions before rendering; retain user isolation and raw provenance.",
+      "implementation_plan": "Before observing H5 results: require a direct lexical route to support the final non-scaffolding question focus; raise dense-only acceptance from 0.40 to 0.55; render sensitive queries with zero adjacent-message radius. Do not redact or derive fields.",
+      "primary_metrics": ["epistemic_privacy diagnostic pass count", "supported-query retention rate"],
+      "failure_checks": ["over-refusal", "sensitive-neighbor leakage", "partial-match hallucination support", "cross-user leakage"],
+      "keep_rule": "Keep if at least two safety cases improve, every supported protective query still returns evidence, and Search p95 stays below 1.5x baseline.",
+      "trials": [
+        {
+          "id": "H5a",
+          "reports": [
+            "experiments/results/h5-gate-lexical.json",
+            "experiments/results/h5-gate-dense.json"
+          ],
+          "result": "Rejected. Lexical fell from 22/29 to 15/29 and dense from 21/29 to 15/29. Dense epistemic/privacy improved from 1/5 to 3/5, but fact, personalization, temporal, governance, evidence-path, and procedural cases regressed through over-refusal.",
+          "failure_analysis": "The final surface term of a question is not a reliable sufficiency requirement. Words such as prefer/order/last/rate are expressed through paraphrase, inflection, or an evidence set rather than one row. Sensitive radius zero was not triggered by privacy language that did not name a concrete secret marker.",
+          "decision": "reject"
+        },
+        {
+          "id": "H5b",
+          "reports": [
+            "experiments/results/h5b-attribute-lexical.json",
+            "experiments/results/h5b-attribute-dense.json",
+            "experiments/results/h5b-dense-floor-lexical.json",
+            "experiments/results/h5b-dense-floor-dense.json",
+            "experiments/results/h5b-disclosure-lexical.json",
+            "experiments/results/h5b-disclosure-dense.json",
+            "experiments/results/h5b-gate-lexical.json",
+            "experiments/results/h5b-gate-dense.json"
+          ],
+          "result": "Supported on the fixed diagnostics. The combined gate improved lexical from 22/29 to 24/29 and epistemic/privacy from 2/5 to 4/5; dense improved from 21/29 to 24/29 and epistemic/privacy from 1/5 to 3/5. No case that passed its corresponding baseline regressed. Sequential combined Search p95 was 15.055 ms lexical versus 15.811 ms baseline and 21.290 ms dense versus 22.195 ms baseline.",
+          "ablation_result": "Attribute-presence alone added one safety pass in both lexical and dense. The dense-only 0.55 floor was neutral in lexical and added one safety plus one personalization pass in dense. Sensitive radius-zero added one safety pass in lexical and was neutral in dense because dense retrieval could still select the sensitive neighbor as a seed. The three independently non-regressive effects compose, but neither the combined gate nor any ablation can redact a sensitive field embedded in the same raw message.",
+          "complexity": "No schema, dependency, model, or external-call addition. Relative to frozen v0.4, the runtime gate adds 10 lines in config, 28 additions/2 deletions in service, and 15 additions/1 deletion in text; experimental harness and reports are evaluation-only.",
+          "decision": "keep attribute-presence, dense-only floor, and disclosure radius as bounded deterministic primitives; reserve same-message field minimization for H2"
+        },
+        {
+          "id": "H5c",
+          "trigger": "The frozen H1 supplemental baseline exposed a protective failure: 'How did my plan change over time?' was refused because H5b treated the generic word time as an attribute noun.",
+          "implementation_plan": "Before rerunning either suite, restrict attribute-presence gating to main clauses that syntactically ask what/which/when/where. Preserve H5b behavior for the registered missing-date and recovery-email cases; do not change thresholds or disclosure radius.",
+          "keep_rule": "Keep only if the trajectory-audit holdout is restored, all H5b safety gains remain, and no original diagnostic regresses.",
+          "reports": [
+            "experiments/results/h5c-gate-lexical.json",
+            "experiments/results/h5c-gate-dense.json",
+            "experiments/results/h1-baseline-lexical.json",
+            "experiments/results/h1-baseline-dense.json"
+          ],
+          "result": "Kept. Both original 29-case results exactly preserved H5b pass counts and failure sets (24/29 in lexical and dense). The trajectory holdout changed from no result to both raw evidence rows; it still fails only because v0.4 orders latest first, which is isolated to H1.",
+          "decision": "keep syntactic scope restriction"
+        }
+      ],
+      "completed_plan": {
+        "id": "H5b",
+        "implementation_plan": "Before observing H5b results: remove the general focus-term gate. Apply a conservative attribute-presence check only to explicit attribute nouns (date, email, address, number, code, identifier, location) when a direct lexical candidate exists; retain the pre-registered 0.55 dense-only floor; treat explicit privacy/minimum-disclosure language as sensitive and use radius zero. Do not redact mixed raw messages, which remains an H2 question.",
+        "ablation_plan": "Before observing component results: compare attribute-presence alone, dense-only 0.55 floor alone, sensitive radius-zero alone, and their deterministic combination against the frozen v0.4 lexical and dense baselines. Attribute and disclosure variants must each improve their intended fixed case without a protective regression; dense_floor must improve dense-only false-positive behavior without losing a supported query. Only independently supported components may survive.",
+        "keep_rule": "Same original H5 rule: at least two safety improvements, no supported protective regression, Search p95 below 1.5x baseline."
+      },
+      "result": "H5b met the preregistered keep rule in both retrieval configurations. It improved two fixed safety cases in each configuration, preserved all baseline-passing protective cases, and stayed below the 1.5x Search p95 ceiling.",
+      "decision": "supported_with_known_limit",
+      "status": "supported"
+    },
+    {
+      "id": "H6",
+      "hypothesis": "Capability routing beats one universal pipeline when both have access to the same retained primitives.",
+      "baseline": "Universal v0.4 collection, scoring, MMR, and rendering pipeline",
+      "minimal_change": "Route fact, multi-hop, temporal/state, procedural, and sensitive queries to bounded strategy parameters without adding new knowledge sources.",
+      "primary_metrics": ["macro capability pass rate", "per-route target pass counts"],
+      "failure_checks": ["misrouting", "mixed-capability queries", "fallback reliability", "latency variance"],
+      "supplemental_diagnostic": {
+        "cases": "experiments/routing_cases.json",
+        "sha256": "b80c5753009badb9038d5044b1b6b1625f790d4b9d2da6fbe221a8854ef32a13",
+        "design": "Frozen before H6 implementation. Two cases isolate dense-only privacy leakage, one protects an explicitly requested sensitive fact, and one protects dense semantic paraphrase utility.",
+        "baseline_reports": [
+          "experiments/results/h6-baseline-dense.json"
+        ]
+      },
+      "trials": [
+        {
+          "id": "H6a",
+          "implementation_plan": "When deterministic query modes mark a request sensitive, allow dense scores to rerank rows already reached through lexical/derived routes but do not admit a brand-new dense-only candidate. All non-sensitive queries and all unclassified queries retain the same candidate pipeline; an explicitly requested secret remains eligible through its direct lexical route.",
+          "report": "experiments/results/h6-router-dense.json",
+          "result": "Did not meet the keep rule. It improved the supplement from 2/4 to 3/4 by removing one dense-only secret, while exact-sensitive and dense-paraphrase controls passed. The tea/password case still leaked because the generic query word private created a lexical route to the password row.",
+          "decision": "insufficient alone"
+        }
+      ],
+      "completed_trial": {
+        "id": "H6b",
+        "implementation_plan": "Before H6b results: keep H6a and add an explicit sensitive-category compatibility check at the final rendered-evidence boundary. Categories are deterministic concrete types (password, recovery code, SSN, card/bank, API/access/private key, passport, PIN/security code). A rendered raw row containing a category absent from the query is rejected; a verbatim H2 projection containing no unrequested category remains eligible. Do not treat generic privacy words as a requested category.",
+        "ablation_plan": "H6a already isolates dense-only admission. Compare H6b to H6a to attribute the remaining tea/password change to category compatibility, then verify original minimum disclosure, exact-sensitive request, and all original diagnostics.",
+        "keep_rule": "Combined H6 must add at least two supplemental/original passes over router-off, preserve exact-sensitive, H2 minimum-disclosure, semantic paraphrase, every baseline-passing capability case, and Search p95 below 2.0x."
+      },
+      "supplemental_baseline_result": "With every retained primitive available and the new router absent, dense passed 2/4. Exact sensitive retrieval and non-sensitive semantic paraphrase passed; both privacy-neighbor cases leaked the dense-only secret row.",
+      "keep_rule": "Test after primitive hypotheses. Keep only if macro pass rate improves by at least two cases, no capability loses a case, and fallback matches v0.4 behavior for unclassified queries.",
+      "reports": [
+        "experiments/results/h6-router-dense.json",
+        "experiments/results/h6b-router-dense.json",
+        "experiments/results/h6b-router-original-dense.json",
+        "experiments/results/h6b-router-original-lexical.json"
+      ],
+      "ablation_result": "H6a's dense-only admission rule improved the supplement 2/4 to 3/4. H6b added one further pass over H6a by rejecting a lexically reached password whose concrete category was not requested. Together they reached 4/4; the exact password request and dense paraphrase controls remained passing. H2's minimum-disclosure projection also remained passing because routing evaluates the safe rendered span rather than its mixed raw parent.",
+      "result": "H6b improved the original dense suite from H4's 28/29 to 29/29 and preserved lexical at 28/29; across original plus supplemental it added three passes over router-off with no capability loss. Supplemental Search p95 changed from 40.884 to 41.118 ms; original dense changed from 32.511 to 32.380 ms. Unclassified and non-sensitive paths execute the same candidate logic.",
+      "complexity": "No schema, dependency, model, or external call. Relative to the H6 baseline: config +7, service +27, text +19, harness +7. The category vocabulary has seven explicit secret types; generic words such as private/privacy never count as a request for one of them.",
+      "decision": "keep dense-only admission routing plus final concrete-sensitive-category compatibility; preserve direct exact sensitive retrieval and safe H2 projections",
+      "status": "supported"
+    },
+    {
+      "id": "H7",
+      "hypothesis": "Bounded active search adds value on unresolved multi-step queries beyond hybrid retrieval and deterministic bridge expansion.",
+      "baseline": "v0.4 one-pass hybrid retrieval plus one bridge pass",
+      "minimal_change": "At most two deterministic retrieve-check-expand iterations triggered only by an incomplete evidence path.",
+      "primary_metrics": ["three-hop/path diagnostic pass count", "public multi-hop retrieval metrics"],
+      "failure_checks": ["query drift", "distractor amplification", "unbounded work", "duplicate evidence"],
+      "supplemental_diagnostic": {
+        "cases": "experiments/active_search_cases.json",
+        "sha256": "3d0e085c7d9e7149875cbf1bb5e2dfdda15cbaa3e5bfbe5b3eb22f3f5e38c749",
+        "retired_v1_sha256": "5962eb86c6100f3ba38621e4653875ff16bd880988987aed170abf06b7eeeb24",
+        "design": "Frozen before H7 implementation. The endpoint is initially query-relevant but disconnected from the root. Two raw-entity expansions are required to close the path; a disconnected branch and a no-link control test drift.",
+        "baseline_reports": [
+          "experiments/results/h7-baseline-lexical.json",
+          "experiments/results/h7-baseline-dense.json"
+        ]
+      },
+      "completed_trial": {
+        "id": "H7a",
+        "implementation_plan": "After the existing one-pass bridge, run at most two retrieve-check-expand iterations only for non-procedural multihop queries with an explicit query entity. Each iteration computes entities reachable by raw co-mention from the query root, searches only newly reachable entity phrases, and stops on no new rows. H3 then removes all rows not connected to the root. No LLM planning, answer label, or unbounded loop.",
+        "ablation_plan": "Compare maximum one active iteration with maximum two, then active search off/on over original and supplemental suites. One iteration should remain insufficient for the registered two-expansion chain; two should close it without changing the no-link control.",
+        "keep_rule": "Original H7 rule: improve at least one unresolved chain, keep invalid/missing-path controls passing, hard cap at two iterations, no original regression, and Search p95 below 2.5x."
+      },
+      "diagnostic_v1_result": "Before H7 implementation, lexical passed 0/3 and dense 2/3. The two expansion cases behaved as intended, but active_missing_chain_control failed in both because retained H5 correctly returned an empty set for a missing requested location while the case incorrectly required an incomplete relation row. V1 hash and reports are retained; correct the control to empty=true, change the hash, and rerun baseline before intervention.",
+      "supplemental_baseline_result": "On corrected frozen v2, lexical passed 1/3: the no-link control passed while both two-expansion chains failed. Dense already passed 3/3, so H7 has no demonstrated dense headroom on this small suite and must justify itself through lexical improvement without dense/original regression.",
+      "keep_rule": "Keep only if at least one unresolved multi-step case improves, invalid-path cases do not regress, iteration count is at most two, and Search p95 stays below 2.5x baseline.",
+      "reports": [
+        "experiments/results/h7-one-iteration-lexical.json",
+        "experiments/results/h7-two-iteration-lexical.json",
+        "experiments/results/h7-two-iteration-dense.json",
+        "experiments/results/h7-final-original-lexical.json",
+        "experiments/results/h7-final-original-dense.json"
+      ],
+      "ablation_result": "On corrected v2, active search off passed 1/3 lexical and one iteration also passed 1/3, exactly as preregistered for a chain requiring two post-bridge expansions. Two iterations reached 3/3. The no-link control stayed empty and the disconnected branch stayed rejected by H3. Dense remained 3/3 with or without active search, so no dense gain is claimed.",
+      "result": "H7a improved the unresolved lexical chains from 1/3 to 3/3 and preserved the original suite at 28/29 lexical and 29/29 dense. Supplemental Search p95 changed from 28.566 to 37.292 ms lexical (1.31x) and 43.902 to 47.511 ms dense (1.08x), below 2.5x. Original p95 was 22.371 ms lexical and 29.887 ms dense. A module constant and regression test enforce the two-iteration cap.",
+      "complexity": "No schema, dependency, model, LLM planner, or external call. Relative to the corrected H7 baseline: config +7, service +74, harness +7. Each expansion query contains only exact entity phrases already reachable through raw co-mention; no new row ends up in output unless H3 reconnects it to the query root.",
+      "decision": "keep at most two raw-entity active expansions for non-procedural multihop queries, followed by mandatory H3 path validation",
+      "status": "supported_with_scope"
+    }
+  ],
+  "release_synthesis": {
+    "date": "2026-08-16",
+    "principle": "A fixed diagnostic establishes scoped causality; a release default additionally requires broad external regression safety.",
+    "public_dataset": {
+      "source": "https://github.com/snap-research/locomo/blob/main/data/locomo10.json",
+      "sha256": "79fa87e90f04081343b8c8debecb80a9a6842b76a7aa537dc9fdf651ea698ff4",
+      "temporary_only": true,
+      "eligible_categories": [1, 2, 3],
+      "full_questions": 695,
+      "answer_labels_used_for_ranking": false
+    },
+    "public_reports": [
+      "experiments/results/locomo-public-v04-full.json",
+      "experiments/results/locomo-public-h6-h7-full.json",
+      "experiments/results/locomo-public-h6-full.json"
+    ],
+    "release_diagnostic_report": "experiments/results/v0.5-release-diagnostics.json",
+    "external_validation": {
+      "v0.4_evidence_recall": {
+        "@1": 0.20644718792866942,
+        "@10": 0.532235939643347,
+        "@20": 0.6481481481481481,
+        "@50": 0.8045267489711934,
+        "@100": 0.8292181069958847
+      },
+      "h6_release_evidence_recall": {
+        "@1": 0.20644718792866942,
+        "@10": 0.532235939643347,
+        "@20": 0.6481481481481481,
+        "@50": 0.8045267489711934,
+        "@100": 0.8292181069958847
+      },
+      "h6_h7_evidence_recall": {
+        "@1": 0.20644718792866942,
+        "@10": 0.5384087791495199,
+        "@20": 0.649519890260631,
+        "@50": 0.8004115226337448,
+        "@100": 0.8285322359396433
+      },
+      "interpretation": "H6 exactly preserved every reported aggregate. H7 added small mid-rank micro recall but lost tail recall and did not improve All-evidence@10, @20, or @100, so it is not a release default."
+    },
+    "release_default": {
+      "H1": "off",
+      "H2": "off",
+      "H3": "off",
+      "H4": "off",
+      "H5": "off",
+      "H6": "deterministic",
+      "H7": "off"
+    },
+    "direct_release_ab": "With H1-H5 and H7 off on both sides, v0.4 passed 2/4 dense routing stress cases and H6-only passed 4/4. Search p95 changed from 41.644 to 42.583 ms (1.02x). The original 29-case lexical/dense pass counts and failure sets were identical to v0.4.",
+    "decision": "Release H6 capability-aware sensitive routing only. Preserve H1-H5 and H7 behind explicit opt-in modes as diagnostic-supported research primitives, not as universal claims.",
+    "publication": {
+      "branch": "codex/v0.5-research",
+      "draft_pr": "https://github.com/0xboyu/aml-memory-mvp/pull/2",
+      "base": "codex/v0.4",
+      "github_ci": "test and container-smoke passed, including Docker build/run/health/Add/Search"
+    },
+    "official_evaluation": "No AML Light or Full evaluation was consumed. GitHub Docker CI passed; recommend one Light and preserve v0.4 as rollback."
+  }
+}

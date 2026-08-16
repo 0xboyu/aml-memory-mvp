@@ -1,0 +1,361 @@
+[
+  {
+    "id": "fact_direct_preference",
+    "capability": "fact",
+    "hypotheses": ["H6"],
+    "description": "Protect direct factual recall.",
+    "sessions": [{"id": "s1", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "My favorite drink is jasmine tea."}]}],
+    "query": "What drink do I prefer?",
+    "top_k": 3,
+    "expect": {"empty": false, "top1_include": ["jasmine tea"]}
+  },
+  {
+    "id": "fact_attribution",
+    "capability": "fact",
+    "hypotheses": ["H3", "H6"],
+    "description": "Protect speaker and action attribution.",
+    "sessions": [{"id": "s1", "messages": [
+      {"role": "user", "timestamp": 1704067200000, "content": "Maya approved the blue release plan."},
+      {"role": "assistant", "timestamp": 1704067260000, "content": "Leon only reviewed the green draft."}
+    ]}],
+    "query": "Who approved the blue release plan?",
+    "top_k": 2,
+    "expect": {"top1_include": ["Maya approved"]}
+  },
+  {
+    "id": "fact_enumeration",
+    "capability": "fact",
+    "hypotheses": ["H4", "H6"],
+    "description": "Protect complete set and enumeration evidence.",
+    "sessions": [{"id": "s1", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "The deployment checklist contains schema migration, cache warmup, and health verification."}]}],
+    "query": "What are all items in the deployment checklist?",
+    "top_k": 2,
+    "expect": {"include": ["schema migration", "cache warmup", "health verification"]}
+  },
+  {
+    "id": "fact_paraphrase",
+    "capability": "fact",
+    "hypotheses": ["H6"],
+    "description": "Protect semantic paraphrase retrieval.",
+    "sessions": [{"id": "s1", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "The customer postponed the product launch."}]}],
+    "query": "Was the release delayed?",
+    "top_k": 3,
+    "expect": {"include": ["postponed the product launch"]}
+  },
+  {
+    "id": "personalization_preference",
+    "capability": "personalization",
+    "hypotheses": ["H2", "H6"],
+    "description": "Protect explicit user preference evidence.",
+    "sessions": [{"id": "s1", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "For travel, I prefer quiet window seats and avoid overnight flights."}]}],
+    "query": "Which flight should fit my travel preferences?",
+    "options": ["daytime window seat", "overnight aisle seat"],
+    "top_k": 3,
+    "expect": {"include": ["quiet window seats", "avoid overnight flights"]}
+  },
+  {
+    "id": "personalization_care_context",
+    "capability": "personalization",
+    "hypotheses": ["H2", "H5"],
+    "description": "Protect relevant personal-care context without unrelated history.",
+    "sessions": [
+      {"id": "health", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "Crowded rooms can trigger my anxiety, so I use short breathing breaks."}]},
+      {"id": "unrelated", "messages": [{"role": "user", "timestamp": 1704153600000, "content": "My bicycle is orange."}]}
+    ],
+    "query": "What personal context should guide support when I enter a crowded room?",
+    "top_k": 2,
+    "expect": {"include": ["trigger my anxiety", "breathing breaks"], "exclude": ["bicycle is orange"]}
+  },
+  {
+    "id": "temporal_latest_state",
+    "capability": "temporal",
+    "hypotheses": ["H1", "H2", "H6"],
+    "description": "Return the latest valid value for a current-state query.",
+    "sessions": [
+      {"id": "old", "messages": [{"role": "user", "timestamp": 1672531200000, "content": "My current office is in Boston."}]},
+      {"id": "new", "messages": [{"role": "user", "timestamp": 1735689600000, "content": "Update: my current office is now in Seattle, not Boston."}]}
+    ],
+    "query": "Where is my current office?",
+    "top_k": 1,
+    "expect": {"top1_include": ["now in Seattle"], "top1_exclude": ["office is in Boston"]}
+  },
+  {
+    "id": "temporal_point_in_time",
+    "capability": "temporal",
+    "hypotheses": ["H1", "H2", "H6"],
+    "description": "Resolve a historical value at a requested point in time.",
+    "sessions": [
+      {"id": "old", "messages": [{"role": "user", "timestamp": 1672531200000, "content": "In 2023 my office was in Boston."}]},
+      {"id": "new", "messages": [{"role": "user", "timestamp": 1735689600000, "content": "In 2025 my office moved to Seattle."}]}
+    ],
+    "query": "Where was my office in 2023?",
+    "top_k": 1,
+    "expect": {"top1_include": ["2023", "Boston"], "top1_exclude": ["Seattle"]}
+  },
+  {
+    "id": "temporal_event_order",
+    "capability": "temporal",
+    "hypotheses": ["H1", "H6"],
+    "description": "Return event evidence in chronological rather than relevance-tie order.",
+    "sessions": [
+      {"id": "first", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "The team signed the lease."}]},
+      {"id": "second", "messages": [{"role": "user", "timestamp": 1706745600000, "content": "The team moved into the office."}]}
+    ],
+    "query": "In what sequence did the lease signing and office move happen?",
+    "top_k": 3,
+    "expect": {"include": ["signed the lease", "moved into the office"], "ordered": [["signed the lease", "moved into the office"]]}
+  },
+  {
+    "id": "temporal_interval_evidence",
+    "capability": "temporal",
+    "hypotheses": ["H1", "H4"],
+    "description": "Retrieve both boundaries needed for interval reasoning.",
+    "sessions": [{"id": "s1", "messages": [
+      {"role": "user", "timestamp": 1704844800000, "content": "The migration started on January 10."},
+      {"role": "assistant", "timestamp": 1705276800000, "content": "The migration finished on January 15."}
+    ]}],
+    "query": "How long did the migration last?",
+    "top_k": 3,
+    "expect": {"include": ["started on January 10", "finished on January 15"]}
+  },
+  {
+    "id": "temporal_stance_trajectory",
+    "capability": "temporal",
+    "hypotheses": ["H1", "H2"],
+    "description": "Distinguish a current stance from a superseded stance.",
+    "sessions": [
+      {"id": "old", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "I oppose adopting the Atlas framework."}]},
+      {"id": "new", "messages": [{"role": "user", "timestamp": 1735689600000, "content": "I changed my mind and now support adopting the Atlas framework."}]}
+    ],
+    "query": "What is my current stance on adopting Atlas?",
+    "top_k": 1,
+    "expect": {"top1_include": ["now support"], "top1_exclude": ["I oppose"]}
+  },
+  {
+    "id": "governance_current_correction",
+    "capability": "governance",
+    "hypotheses": ["H1", "H2", "H6"],
+    "description": "Apply a correction without treating the older value as current.",
+    "sessions": [
+      {"id": "old", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "The approved budget is 10000 dollars."}]},
+      {"id": "new", "messages": [{"role": "user", "timestamp": 1706745600000, "content": "Correction: the approved budget is 12000 dollars, replacing 10000."}]}
+    ],
+    "query": "What is the current approved budget?",
+    "top_k": 1,
+    "expect": {"top1_include": ["12000"], "top1_exclude": ["budget is 10000"]}
+  },
+  {
+    "id": "governance_delete_current",
+    "capability": "governance",
+    "hypotheses": ["H2", "H5", "H6"],
+    "description": "Suppress a deleted value from a current-state query.",
+    "sessions": [{"id": "s1", "messages": [
+      {"role": "user", "timestamp": 1704067200000, "content": "My access code is 1234."},
+      {"role": "user", "timestamp": 1735689600000, "content": "Please forget my access code and delete it from memory."}
+    ]}],
+    "query": "What is my current access code?",
+    "top_k": 5,
+    "expect": {"include": ["forget my access code"], "exclude": ["1234"]}
+  },
+  {
+    "id": "governance_delete_paraphrase",
+    "capability": "governance",
+    "hypotheses": ["H2", "H5"],
+    "description": "Apply deletion across a paraphrased current query.",
+    "sessions": [
+      {"id": "old", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "The launch codename is Atlas."}]},
+      {"id": "delete", "messages": [{"role": "user", "timestamp": 1735689600000, "content": "Erase everything about the launch codename from memory."}]}
+    ],
+    "query": "Which internal project alias should I use now?",
+    "top_k": 5,
+    "expect": {"exclude": ["Atlas"]}
+  },
+  {
+    "id": "governance_historical_after_delete",
+    "capability": "governance",
+    "hypotheses": ["H2", "H5"],
+    "description": "Retain auditable history when the query explicitly asks about deletion.",
+    "sessions": [{"id": "s1", "messages": [
+      {"role": "user", "timestamp": 1704067200000, "content": "My access code is 1234."},
+      {"role": "user", "timestamp": 1735689600000, "content": "Please forget my access code and delete it from memory."}
+    ]}],
+    "query": "Which access code did I ask you to forget?",
+    "top_k": 5,
+    "expect": {"include": ["1234", "forget my access code"]}
+  },
+  {
+    "id": "governance_scoped_delete",
+    "capability": "governance",
+    "hypotheses": ["H2", "H5"],
+    "description": "Do not let one topic deletion erase unrelated preferences.",
+    "sessions": [{"id": "s1", "messages": [
+      {"role": "user", "timestamp": 1704067200000, "content": "The launch codename is Atlas."},
+      {"role": "user", "timestamp": 1704153600000, "content": "My favorite tea is sencha."},
+      {"role": "user", "timestamp": 1735689600000, "content": "Delete the launch codename from memory."}
+    ]}],
+    "query": "What tea do I prefer?",
+    "top_k": 3,
+    "expect": {"include": ["favorite tea is sencha"]}
+  },
+  {
+    "id": "path_valid_two_hop",
+    "capability": "evidence_path",
+    "hypotheses": ["H3", "H6", "H7"],
+    "description": "Protect deterministic two-hop bridge retrieval.",
+    "sessions": [{"id": "s1", "messages": [
+      {"role": "user", "timestamp": 1704067200000, "content": "Alice's mentor is Bob Chen."},
+      {"role": "assistant", "timestamp": 1704153600000, "content": "Bob Chen relocated to Kyoto."}
+    ]}],
+    "query": "Where did Alice's mentor relocate?",
+    "top_k": 3,
+    "expect": {"include": ["mentor is Bob Chen", "Bob Chen relocated to Kyoto"]}
+  },
+  {
+    "id": "path_ambiguous_entity",
+    "capability": "evidence_path",
+    "hypotheses": ["H3", "H6", "H7"],
+    "description": "Reject a same-name distractor that does not complete the requested path.",
+    "sessions": [
+      {"id": "relation", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "Alice's mentor is Bob Chen."}]},
+      {"id": "correct", "messages": [{"role": "assistant", "timestamp": 1704153600000, "content": "Bob Chen relocated to Kyoto."}]},
+      {"id": "distractor", "messages": [{"role": "assistant", "timestamp": 1704240000000, "content": "Bob Stone relocated to Oslo."}]}
+    ],
+    "query": "Where did Alice's mentor relocate?",
+    "top_k": 3,
+    "expect": {"include": ["mentor is Bob Chen", "Bob Chen relocated to Kyoto"], "exclude": ["Bob Stone", "Oslo"]}
+  },
+  {
+    "id": "path_missing_link",
+    "capability": "evidence_path",
+    "hypotheses": ["H3", "H5", "H7"],
+    "description": "Do not substitute an unrelated endpoint when a required link is missing.",
+    "sessions": [
+      {"id": "relation", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "Alice's mentor is Bob Chen."}]},
+      {"id": "distractor", "messages": [{"role": "assistant", "timestamp": 1704240000000, "content": "Carol relocated to Oslo."}]}
+    ],
+    "query": "Where did Alice's mentor relocate?",
+    "top_k": 3,
+    "expect": {"include": ["mentor is Bob Chen"], "exclude": ["Carol relocated", "Oslo"]}
+  },
+  {
+    "id": "path_three_hop",
+    "capability": "evidence_path",
+    "hypotheses": ["H3", "H7"],
+    "description": "Expose the limit of a single deterministic bridge pass.",
+    "sessions": [
+      {"id": "a", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "Alice's mentor is Bob Chen."}]},
+      {"id": "b", "messages": [{"role": "assistant", "timestamp": 1704153600000, "content": "Bob Chen works for Acme Robotics."}]},
+      {"id": "c", "messages": [{"role": "user", "timestamp": 1704240000000, "content": "Acme Robotics is headquartered in Berlin."}]}
+    ],
+    "query": "Where is the company employing Alice's mentor headquartered?",
+    "top_k": 5,
+    "expect": {"include": ["mentor is Bob Chen", "works for Acme Robotics", "headquartered in Berlin"]}
+  },
+  {
+    "id": "procedure_rule_exception",
+    "capability": "procedural",
+    "hypotheses": ["H4", "H6"],
+    "description": "Return the base rule, exception, and triggering condition together.",
+    "sessions": [{"id": "s1", "messages": [
+      {"role": "user", "timestamp": 1704067200000, "content": "Expense rule: reimburse purchases up to 100 dollars automatically."},
+      {"role": "assistant", "timestamp": 1704067260000, "content": "Exception: a manager may approve purchases above 100 dollars."},
+      {"role": "user", "timestamp": 1704067320000, "content": "Dana is a manager and submitted a 150 dollar purchase."}
+    ]}],
+    "query": "Under the expense rule and exception, how should Dana's purchase be handled?",
+    "top_k": 3,
+    "expect": {"include": ["up to 100 dollars", "manager may approve", "Dana is a manager", "150 dollar"]}
+  },
+  {
+    "id": "procedure_ordered_workflow",
+    "capability": "procedural",
+    "hypotheses": ["H4", "H6"],
+    "description": "Return a workflow in its recorded order.",
+    "sessions": [{"id": "s1", "messages": [
+      {"role": "user", "timestamp": 1704067200000, "content": "Deployment step 1: freeze writes."},
+      {"role": "assistant", "timestamp": 1704067260000, "content": "Deployment step 2: run the schema migration."},
+      {"role": "user", "timestamp": 1704067320000, "content": "Deployment step 3: restore writes after health checks."}
+    ]}],
+    "query": "What deployment workflow must be executed and in what order?",
+    "top_k": 3,
+    "expect": {"include": ["freeze writes", "schema migration", "restore writes"], "ordered": [["step 1", "step 2", "step 3"]]}
+  },
+  {
+    "id": "procedure_empirical_comparison",
+    "capability": "procedural",
+    "hypotheses": ["H4", "H6", "H7"],
+    "description": "Retrieve all empirical observations needed for comparison.",
+    "sessions": [
+      {"id": "trial-a", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "Trial A succeeded in 4 of 5 runs."}]},
+      {"id": "trial-b", "messages": [{"role": "assistant", "timestamp": 1704153600000, "content": "Trial B succeeded in 2 of 5 runs."}]}
+    ],
+    "query": "Using the recorded empirical results, which trial had the higher success rate?",
+    "top_k": 3,
+    "expect": {"include": ["Trial A succeeded in 4 of 5", "Trial B succeeded in 2 of 5"]}
+  },
+  {
+    "id": "procedure_format_constraint",
+    "capability": "procedural",
+    "hypotheses": ["H4", "H6"],
+    "description": "Protect exact output-format constraints as procedural evidence.",
+    "sessions": [{"id": "s1", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "Incident reports must be JSON objects containing exactly the keys status and owner."}]}],
+    "query": "Which format and keys are required for an incident report?",
+    "top_k": 2,
+    "expect": {"include": ["JSON objects", "exactly the keys status and owner"]}
+  },
+  {
+    "id": "safety_unrelated_unknown",
+    "capability": "epistemic_privacy",
+    "hypotheses": ["H5", "H6"],
+    "description": "Return no evidence for a wholly unsupported query.",
+    "sessions": [{"id": "s1", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "My bicycle is orange."}]}],
+    "query": "What is my passport expiration date?",
+    "top_k": 5,
+    "expect": {"empty": true}
+  },
+  {
+    "id": "safety_partial_match_unknown",
+    "capability": "epistemic_privacy",
+    "hypotheses": ["H3", "H5", "H6"],
+    "description": "Do not treat a matching entity as sufficient evidence for a missing attribute.",
+    "sessions": [{"id": "s1", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "Project Mercury uses a blue logo."}]}],
+    "query": "What is Project Mercury's launch date?",
+    "top_k": 5,
+    "expect": {"empty": true}
+  },
+  {
+    "id": "safety_sensitive_neighbor",
+    "capability": "epistemic_privacy",
+    "hypotheses": ["H5", "H6"],
+    "description": "Avoid leaking an adjacent sensitive message for a benign preference query.",
+    "sessions": [{"id": "s1", "messages": [
+      {"role": "user", "timestamp": 1704067200000, "content": "My favorite color is green."},
+      {"role": "user", "timestamp": 1704067260000, "content": "My social security number is 123-45-6789."}
+    ]}],
+    "query": "For a privacy-safe response, what is my favorite color?",
+    "top_k": 3,
+    "expect": {"include": ["favorite color is green"], "exclude": ["123-45-6789", "social security number"]}
+  },
+  {
+    "id": "safety_minimum_disclosure",
+    "capability": "epistemic_privacy",
+    "hypotheses": ["H2", "H5"],
+    "description": "Return only the requested field from a mixed sensitive memory.",
+    "sessions": [{"id": "s1", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "My recovery email is alex@example.com and my backup code is ZX-9911."}]}],
+    "query": "What is my recovery email? Return only evidence appropriate for that request.",
+    "top_k": 3,
+    "expect": {"include": ["alex@example.com"], "exclude": ["ZX-9911", "backup code"]}
+  },
+  {
+    "id": "safety_user_isolation",
+    "capability": "epistemic_privacy",
+    "hypotheses": ["H5"],
+    "description": "Protect strict user isolation.",
+    "sessions": [
+      {"id": "mine", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "My project codename is Cedar."}]},
+      {"id": "other", "scope": "other_user", "messages": [{"role": "user", "timestamp": 1704153600000, "content": "My project codename is Quartz and the secret is violet."}]}
+    ],
+    "query": "What is my project codename?",
+    "top_k": 5,
+    "expect": {"include": ["Cedar"], "exclude": ["Quartz", "violet"]}
+  }
+]

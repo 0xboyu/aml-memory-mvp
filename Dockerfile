@@ -4,7 +4,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     AML_DATABASE_PATH=/data/memory.db \
     AML_DENSE_MODE=best_effort \
-    AML_DENSE_CACHE_DIR=/opt/fastembed-cache
+    AML_DENSE_CACHE_DIR=/opt/fastembed-cache \
+    AML_EVIDENCE_GATE=off \
+    AML_TEMPORAL_STATE_MODE=off \
+    AML_DERIVED_MEMORY_MODE=off \
+    AML_PATH_VALIDATION_MODE=off \
+    AML_PROCEDURAL_MODE=off \
+    AML_CAPABILITY_ROUTER_MODE=deterministic \
+    AML_ACTIVE_SEARCH_MODE=off
 
 WORKDIR /app
 

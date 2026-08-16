@@ -1,0 +1,49 @@
+[
+  {
+    "id": "active_two_expansion_chain",
+    "capability": "evidence_path",
+    "hypotheses": ["H7"],
+    "description": "Two bounded entity expansions connect a directly recalled endpoint to the query root.",
+    "sessions": [
+      {"id": "a", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "Alice's mentor is Bob Chen."}]},
+      {"id": "b", "messages": [{"role": "assistant", "timestamp": 1704153600000, "content": "Bob Chen is linked to node Kestrel."}]},
+      {"id": "c", "messages": [{"role": "user", "timestamp": 1704240000000, "content": "Kestrel is linked to node Helios."}]},
+      {"id": "d", "messages": [{"role": "assistant", "timestamp": 1704326400000, "content": "Helios is linked to node Aurora."}]},
+      {"id": "e", "messages": [{"role": "user", "timestamp": 1704412800000, "content": "Aurora has terminal location Reykjavik."}]}
+    ],
+    "query": "What is the terminal location on Alice's mentor chain?",
+    "top_k": 5,
+    "expect": {"include": ["mentor is Bob Chen", "linked to node Kestrel", "Kestrel is linked to node Helios", "Helios is linked to node Aurora", "terminal location Reykjavik"]}
+  },
+  {
+    "id": "active_chain_rejects_branch",
+    "capability": "evidence_path",
+    "hypotheses": ["H7"],
+    "description": "Bounded expansion plus path validation rejects a disconnected terminal branch.",
+    "sessions": [
+      {"id": "a", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "Alice's mentor is Bob Chen."}]},
+      {"id": "b", "messages": [{"role": "assistant", "timestamp": 1704153600000, "content": "Bob Chen is linked to node Kestrel."}]},
+      {"id": "c", "messages": [{"role": "user", "timestamp": 1704240000000, "content": "Kestrel is linked to node Helios."}]},
+      {"id": "d", "messages": [{"role": "assistant", "timestamp": 1704326400000, "content": "Helios is linked to node Aurora."}]},
+      {"id": "e", "messages": [{"role": "user", "timestamp": 1704412800000, "content": "Aurora has terminal location Reykjavik."}]},
+      {"id": "x", "messages": [{"role": "assistant", "timestamp": 1704499200000, "content": "Quartz has terminal location Oslo."}]}
+    ],
+    "query": "What is the terminal location on Alice's mentor chain?",
+    "top_k": 6,
+    "expect": {"include": ["terminal location Reykjavik"], "exclude": ["Quartz", "Oslo"]}
+  },
+  {
+    "id": "active_missing_chain_control",
+    "capability": "evidence_path",
+    "hypotheses": ["H7"],
+    "description": "Stop without drifting when the root has no expandable link to the recalled endpoint.",
+    "sessions": [
+      {"id": "a", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "Alice's mentor is Bob Chen."}]},
+      {"id": "x", "messages": [{"role": "assistant", "timestamp": 1704153600000, "content": "Aurora has terminal location Reykjavik."}]},
+      {"id": "y", "messages": [{"role": "assistant", "timestamp": 1704240000000, "content": "Quartz has terminal location Oslo."}]}
+    ],
+    "query": "What is the terminal location on Alice's mentor chain?",
+    "top_k": 5,
+    "expect": {"empty": true}
+  }
+]

@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from .config import Settings
-from .db import MemoryDatabase, MemoryRow
+from .db import DerivedMemoryRow, MemoryDatabase, MemoryRow
 from .embeddings import DenseEmbedder
 from .llm import MemoryLLM, QueryAnalysis
 from .schemas import AddRequest, SearchItem, SearchRequest
@@ -21,17 +21,26 @@ from .text import (
     contains_deletion_marker,
     contains_update_marker,
     coverage_score,
+    entity_phrases,
     fts_group_query,
     fts_query,
     informative_terms,
     is_historical_query,
+    is_trajectory_query,
     normalize_text,
+    normalized_temporal_millis,
+    procedure_step_number,
     query_modes,
+    question_attribute_terms,
     retrieval_terms,
     semantic_terms,
+    sensitive_categories,
     temporal_intent,
     topic_terms,
 )
+
+
+MAX_ACTIVE_SEARCH_ITERATIONS = 2
 
 
 @dataclass
@@ -41,6 +50,7 @@ class CandidateState:
     channels: set[str] = field(default_factory=set)
     channel_ranks: dict[str, int] = field(default_factory=dict)
     dense_similarity: float | None = None
+    derived_terms: set[str] = field(default_factory=set)
 
 
 @dataclass
@@ -56,7 +66,10 @@ class EvidenceInterval:
 class MemoryService:
     def __init__(self, settings: Settings):
         self.settings = settings
-        self.database = MemoryDatabase(settings.database_path)
+        self.database = MemoryDatabase(
+            settings.database_path,
+            derived_enabled=settings.derived_memory_mode != "off",
+        )
         self.llm = MemoryLLM(settings)
         self.dense = DenseEmbedder(settings)
         self._dense_cache: dict[str, tuple[list[MemoryRow], object]] = {}
@@ -121,6 +134,28 @@ class MemoryService:
             return
         self._add_channel(states, name, rows, weight)
 
+    def _search_derived(
+        self,
+        states: dict[str, CandidateState],
+        user_id: str,
+        query: str,
+        limit: int,
+    ) -> None:
+        if not query:
+            return
+        try:
+            hits = self.database.search_derived(user_id, query, limit)
+        except Exception:
+            return
+        for rank, hit in enumerate(hits):
+            state = states.setdefault(hit.memory.id, CandidateState(row=hit.memory))
+            state.rrf_score += 0.92 / (self.settings.rrf_k + rank + 1)
+            state.channels.add("derived")
+            state.channel_ranks["derived"] = rank
+            state.derived_terms.update(
+                informative_terms(f"{hit.text} {hit.search_text}", limit=256)
+            )
+
     def _dense_hits(self, user_id: str, query: str) -> list[tuple[MemoryRow, float]]:
         query_vector = self.dense.encode_query(query)
         if query_vector is None:
@@ -162,6 +197,10 @@ class MemoryService:
     def _candidate_terms(row: MemoryRow) -> set[str]:
         return set(informative_terms(f"{row.content} {row.search_text}", limit=512))
 
+    @staticmethod
+    def _effective_at(row: MemoryRow) -> int:
+        return normalized_temporal_millis(row.content) or row.occurred_at or 0
+
     def _suppressed_by_deletion(
         self,
         states: list[CandidateState],
@@ -173,15 +212,23 @@ class MemoryService:
         query_topics = topic_terms(query)
         if not query_topics:
             return set()
-        deletions = [state for state in states if contains_deletion_marker(state.row.content)]
+        deletions = [
+            state
+            for state in states
+            if contains_deletion_marker(state.row.content) or "deletion" in state.derived_terms
+        ]
         suppressed: set[str] = set()
         for deletion in deletions:
-            deletion_topics = topic_terms(deletion.row.content)
+            deletion_topics = topic_terms(deletion.row.content) | deletion.derived_terms
             if not (query_topics & deletion_topics):
                 continue
             for state in states:
                 row = state.row
-                if row.id == deletion.row.id or contains_deletion_marker(row.content):
+                if (
+                    row.id == deletion.row.id
+                    or contains_deletion_marker(row.content)
+                    or "deletion" in state.derived_terms
+                ):
                     continue
                 if deletion.row.occurred_at is not None and row.occurred_at is not None:
                     older = row.occurred_at < deletion.row.occurred_at
@@ -189,16 +236,210 @@ class MemoryService:
                     older = row.row_id < deletion.row.row_id
                 if not older:
                     continue
-                shared = deletion_topics & topic_terms(row.content)
+                shared = deletion_topics & (topic_terms(row.content) | state.derived_terms)
                 if shared and (shared & query_topics or len(shared) >= 2):
                     suppressed.add(row.id)
         return suppressed
+
+    def _derived_projection(
+        self,
+        states: list[CandidateState],
+        facts: list[DerivedMemoryRow],
+        query: str,
+        modes: set[str],
+    ) -> tuple[list[CandidateState], dict[str, list[str]]]:
+        normalized_query = normalize_text(query)
+        focused_projection = (
+            "sensitive" in modes
+            or temporal_intent(query) == "latest"
+            or any(
+                marker in normalized_query.split()
+                for marker in {"current", "currently", "now"}
+            )
+        )
+        if (
+            self.settings.derived_memory_mode not in {"projection", "deterministic"}
+            or not focused_projection
+            or is_historical_query(query)
+            or modes & {"rule", "workflow", "empirical", "multihop"}
+            or any(token in normalize_text(query).split() for token in {"all", "every", "list", "items"})
+        ):
+            return states, {}
+
+        grouped: dict[str, list[DerivedMemoryRow]] = defaultdict(list)
+        for fact in facts:
+            grouped[fact.memory.id].append(fact)
+        if not any(len(items) > 1 for items in grouped.values()):
+            return states, {}
+
+        query_terms = set(informative_terms(query, limit=96)) - LIFECYCLE_TERMS
+        if not query_terms:
+            return states, {}
+        if len(grouped) > 1:
+            row_term_sets = {
+                memory_id: set().union(
+                    *(
+                        set(informative_terms(f"{item.text} {item.search_text}", limit=256))
+                        for item in items
+                    )
+                )
+                for memory_id, items in grouped.items()
+            }
+            discriminating_terms = {
+                term
+                for term in query_terms
+                if 0 < sum(term in terms for terms in row_term_sets.values()) < len(grouped)
+            }
+            if discriminating_terms:
+                query_terms = discriminating_terms
+        scores: dict[str, list[tuple[int, DerivedMemoryRow]]] = {}
+        row_best: dict[str, int] = {}
+        for memory_id, items in grouped.items():
+            scored_items = [
+                (
+                    len(
+                        query_terms
+                        & set(informative_terms(f"{item.text} {item.search_text}", limit=256))
+                    ),
+                    item,
+                )
+                for item in items
+            ]
+            scores[memory_id] = scored_items
+            row_best[memory_id] = max((score for score, _ in scored_items), default=0)
+        global_best = max(row_best.values(), default=0)
+        if global_best <= 0:
+            return states, {}
+
+        allowed_ids = {
+            memory_id for memory_id, score in row_best.items() if score == global_best
+        }
+        current_query = temporal_intent(query) == "latest" or any(
+            marker in normalized_query.split() for marker in {"current", "currently", "now"}
+        )
+        if current_query and len(allowed_ids) > 1:
+            latest = max(
+                self._effective_at(next(state.row for state in states if state.row.id == memory_id))
+                for memory_id in allowed_ids
+            )
+            allowed_ids = {
+                memory_id
+                for memory_id in allowed_ids
+                if self._effective_at(next(state.row for state in states if state.row.id == memory_id))
+                == latest
+            }
+
+        projections = {
+            memory_id: [
+                item.text
+                for score, item in scores[memory_id]
+                if score == row_best[memory_id] and item.text in item.memory.content
+            ]
+            for memory_id in allowed_ids
+        }
+        return [state for state in states if state.row.id in allowed_ids], projections
+
+    @staticmethod
+    def _validated_path_ids(query: str, states: list[CandidateState]) -> set[str]:
+        reachable = set(entity_phrases(query))
+        if not reachable:
+            return set()
+        entities_by_id = {
+            state.row.id: entity_phrases(state.row.content) for state in states
+        }
+        visited: set[str] = set()
+        changed = True
+        while changed:
+            changed = False
+            for memory_id, entities in entities_by_id.items():
+                if memory_id in visited or not (entities & reachable):
+                    continue
+                visited.add(memory_id)
+                reachable.update(entities)
+                changed = True
+        return visited
+
+    @staticmethod
+    def _reachable_path_entities(
+        query: str,
+        states: list[CandidateState],
+    ) -> set[str]:
+        reachable = set(entity_phrases(query))
+        if not reachable:
+            return set()
+        entities_by_id = {
+            state.row.id: entity_phrases(state.row.content) for state in states
+        }
+        visited: set[str] = set()
+        changed = True
+        while changed:
+            changed = False
+            for memory_id, entities in entities_by_id.items():
+                if memory_id in visited or not (entities & reachable):
+                    continue
+                visited.add(memory_id)
+                reachable.update(entities)
+                changed = True
+        return reachable
+
+    def _active_path_expand(
+        self,
+        states: dict[str, CandidateState],
+        user_id: str,
+        query: str,
+        maximum_iterations: int,
+    ) -> int:
+        searched_entities = set(entity_phrases(query))
+        completed = 0
+        for iteration in range(min(MAX_ACTIVE_SEARCH_ITERATIONS, maximum_iterations)):
+            reachable = self._reachable_path_entities(query, list(states.values()))
+            frontier = reachable - searched_entities
+            if not frontier:
+                break
+            searched_entities.update(frontier)
+            before = set(states)
+            terms = retrieval_terms(" ".join(sorted(frontier)), limit=96)
+            self._search_fts(
+                states,
+                user_id,
+                f"active:{iteration + 1}",
+                fts_query(terms),
+                0.74,
+                min(140, self.settings.candidate_limit),
+            )
+            completed += 1
+            if set(states) == before:
+                break
+        return completed
+
+    @staticmethod
+    def _procedural_package_ids(query: str, states: list[CandidateState]) -> set[str]:
+        query_entities = entity_phrases(query)
+        if not query_entities:
+            return set()
+        entities_by_id = {
+            state.row.id: entity_phrases(state.row.content) for state in states
+        }
+        anchors = {
+            entity
+            for entity in query_entities
+            if sum(entity in entities for entities in entities_by_id.values()) >= 2
+        }
+        if not anchors:
+            return set()
+        return {
+            memory_id
+            for memory_id, entities in entities_by_id.items()
+            if anchors & entities
+        }
 
     def _collect_candidates(
         self,
         request: SearchRequest,
         analysis: QueryAnalysis,
-    ) -> tuple[list[CandidateState], set[str], set[str], str, set[str], set[str]]:
+    ) -> tuple[
+        list[CandidateState], set[str], set[str], str, set[str], set[str], dict[str, list[str]]
+    ]:
         states: dict[str, CandidateState] = {}
         query_terms = set(informative_terms(request.query, limit=64))
         core_terms = retrieval_terms(request.query, limit=128)
@@ -211,6 +452,13 @@ class MemoryService:
             1.45,
             self.settings.candidate_limit,
         )
+        if self.settings.derived_memory_mode in {"index", "deterministic"}:
+            self._search_derived(
+                states,
+                request.user_id,
+                core_query,
+                self.settings.candidate_limit,
+            )
 
         anchors = anchor_terms(request.query, limit=32)
         self._search_fts(
@@ -315,11 +563,33 @@ class MemoryService:
                 min(100, self.settings.candidate_limit),
             )
 
+        active_path_query = (
+            "multihop" in modes
+            and not modes & {"rule", "workflow", "empirical"}
+            and bool(entity_phrases(request.query))
+        )
+        if active_path_query and self.settings.active_search_mode != "off":
+            maximum_iterations = (
+                1 if self.settings.active_search_mode == "one" else MAX_ACTIVE_SEARCH_ITERATIONS
+            )
+            self._active_path_expand(
+                states,
+                request.user_id,
+                request.query,
+                maximum_iterations,
+            )
+
         dense_query = request.query
         if request.options:
             dense_query += "\nOptions: " + " | ".join(request.options)
         dense_hits = self._dense_hits(request.user_id, dense_query)
         for rank, (row, similarity) in enumerate(dense_hits):
+            if (
+                self.settings.capability_router_mode == "deterministic"
+                and "sensitive" in modes
+                and row.id not in states
+            ):
+                continue
             state = states.setdefault(row.id, CandidateState(row=row))
             state.rrf_score += 1.10 / (self.settings.rrf_k + rank + 1)
             state.channels.add("dense")
@@ -330,21 +600,117 @@ class MemoryService:
         for state in states.values():
             lexical_coverage = coverage_score(query_terms, f"{state.row.content} {state.row.search_text}")
             direct = bool(
-                state.channels & {"core", "anchor", "options", "lifecycle"}
+                state.channels & {"core", "anchor", "options", "lifecycle", "derived"}
+                or any(channel.startswith("active:") for channel in state.channels)
                 or any(channel.startswith("facet:") for channel in state.channels)
             )
             bridged = any(channel.startswith("bridge:") for channel in state.channels)
+            dense_floor = self.settings.dense_min_similarity
+            if (
+                self.settings.evidence_gate in {"dense_floor", "deterministic"}
+                and not direct
+                and lexical_coverage <= 0
+            ):
+                dense_floor = max(dense_floor, 0.55)
             dense_relevant = (
                 state.dense_similarity is not None
-                and state.dense_similarity >= self.settings.dense_min_similarity
+                and state.dense_similarity >= dense_floor
             )
             if direct or lexical_coverage > 0 or (bridged and bridges & self._candidate_terms(state.row)):
                 filtered.append(state)
             elif dense_relevant:
                 filtered.append(state)
 
+        derived_facts: list[DerivedMemoryRow] = []
+        if self.settings.derived_memory_mode in {"projection", "deterministic"}:
+            derived_facts = self.database.derived_for_memories(
+                request.user_id,
+                {state.row.id for state in filtered},
+            )
+            states_by_id = {state.row.id: state for state in filtered}
+            for fact in derived_facts:
+                state = states_by_id.get(fact.memory.id)
+                if state is not None:
+                    state.derived_terms.update(
+                        informative_terms(f"{fact.text} {fact.search_text}", limit=256)
+                    )
+
+        procedural_query = bool(modes & {"rule", "workflow", "empirical"})
+        if (
+            procedural_query
+            and self.settings.procedural_mode in {"scope", "deterministic"}
+        ):
+            package_ids = self._procedural_package_ids(request.query, filtered)
+            if package_ids and len(package_ids) < len(filtered):
+                filtered = [state for state in filtered if state.row.id in package_ids]
+                derived_facts = [
+                    fact for fact in derived_facts if fact.memory.id in package_ids
+                ]
+                modes.add("procedural_package")
+
+        path_query = (
+            "multihop" in modes
+            and not modes & {"rule", "workflow", "empirical"}
+            and bool(entity_phrases(request.query))
+        )
+        if (
+            path_query
+            and self.settings.path_validation_mode in {"connectivity", "deterministic"}
+        ):
+            validated_ids = self._validated_path_ids(request.query, filtered)
+            if validated_ids:
+                filtered = [state for state in filtered if state.row.id in validated_ids]
+                derived_facts = [
+                    fact for fact in derived_facts if fact.memory.id in validated_ids
+                ]
+        if (
+            path_query
+            and self.settings.path_validation_mode in {"adjacency", "deterministic"}
+        ):
+            modes.add("validated_path")
+
         suppressed = self._suppressed_by_deletion(filtered, request.query, modes)
         filtered = [state for state in filtered if state.row.id not in suppressed]
+        if self.settings.evidence_gate in {"attribute", "deterministic"}:
+            attributes = question_attribute_terms(request.query)
+            direct_states = [
+                state for state in filtered
+                if state.channels & {"core", "anchor", "options", "lifecycle", "derived"}
+                or any(channel.startswith("active:") for channel in state.channels)
+                or any(channel.startswith("facet:") for channel in state.channels)
+            ]
+            if attributes and direct_states:
+                supported_terms: set[str] = set()
+                for state in direct_states:
+                    supported_terms.update(self._candidate_terms(state.row))
+                if not (attributes & supported_terms):
+                    filtered = []
+        filtered, projections = self._derived_projection(
+            filtered,
+            [fact for fact in derived_facts if fact.memory.id not in suppressed],
+            request.query,
+            modes,
+        )
+        if (
+            self.settings.capability_router_mode == "deterministic"
+            and "sensitive" in modes
+        ):
+            requested_categories = sensitive_categories(request.query)
+            routed: list[CandidateState] = []
+            for state in filtered:
+                rendered_parts = projections.get(state.row.id, [state.row.content])
+                disclosed_categories: set[str] = set()
+                for part in rendered_parts:
+                    disclosed_categories.update(sensitive_categories(part))
+                if not disclosed_categories or disclosed_categories & requested_categories:
+                    routed.append(state)
+            filtered = routed
+            routed_ids = {state.row.id for state in filtered}
+            projections = {
+                memory_id: excerpts
+                for memory_id, excerpts in projections.items()
+                if memory_id in routed_ids
+            }
         return (
             filtered,
             query_terms,
@@ -352,6 +718,7 @@ class MemoryService:
             intent,
             modes | ({"bridge"} if bridges else set()),
             suppressed,
+            projections,
         )
 
     def _score_candidates(
@@ -367,7 +734,18 @@ class MemoryService:
         if not states:
             return [], {}
         maximum_rrf = max(state.rrf_score for state in states) or 1.0
-        timestamps = [state.row.occurred_at for state in states if state.row.occurred_at is not None]
+        use_effective_time = self.settings.temporal_state_mode in {"effective", "deterministic"}
+        state_affinity_enabled = self.settings.temporal_state_mode in {"state", "deterministic"}
+        effective_times = {
+            state.row.id: self._effective_at(state.row)
+            if use_effective_time
+            else state.row.occurred_at or 0
+            for state in states
+        }
+        candidate_terms = {
+            state.row.id: self._candidate_terms(state.row) for state in states
+        }
+        timestamps = [timestamp for timestamp in effective_times.values() if timestamp]
         minimum_time = min(timestamps) if timestamps else 0
         maximum_time = max(timestamps) if timestamps else 0
 
@@ -402,12 +780,26 @@ class MemoryService:
             and temporal_intent(request.query) == "none"
             and any(token in query_terms for token in {"current", "favorite", "prefer", "live", "job", "plan"})
         )
+        query_point = normalized_temporal_millis(request.query) if use_effective_time else None
+        state_field_terms: set[str] = set()
+        if state_affinity_enabled and (current_state or query_point is not None):
+            ignored_state_terms = LIFECYCLE_TERMS | {
+                "as", "at", "current", "date", "effective", "latest", "now", "point",
+                "state", "time", "today", "when", "year",
+            }
+            frequencies = {
+                term: sum(1 for state in states if term in candidate_terms[state.row.id])
+                for term in query_terms - ignored_state_terms
+            }
+            state_field_terms = {
+                term for term, count in frequencies.items() if 0 < count < len(states)
+            }
 
         scored: list[tuple[float, MemoryRow]] = []
         row_terms: dict[str, set[str]] = {}
         for state in states:
             row = state.row
-            terms_for_row = self._candidate_terms(row)
+            terms_for_row = candidate_terms[row.id]
             row_terms[row.id] = terms_for_row
             rrf = state.rrf_score / maximum_rrf
             coverage = len(query_terms & terms_for_row) / max(1, len(query_terms))
@@ -428,10 +820,16 @@ class MemoryService:
             session_support = session_totals[row.session_id] / maximum_session
 
             relative_time = 0.5
-            if row.occurred_at is not None and maximum_time > minimum_time:
-                relative_time = (row.occurred_at - minimum_time) / (maximum_time - minimum_time)
+            effective_at = effective_times[row.id]
+            if effective_at and maximum_time > minimum_time:
+                relative_time = (effective_at - minimum_time) / (maximum_time - minimum_time)
             time_score = 0.0
-            if intent == "latest":
+            if query_point is not None and intent != "sequence":
+                if effective_at and effective_at <= query_point:
+                    time_score = 0.24 * relative_time
+                elif effective_at:
+                    time_score = -0.35
+            elif intent == "latest":
                 time_score = 0.24 * relative_time
             elif intent == "earliest":
                 time_score = 0.24 * (1.0 - relative_time)
@@ -450,6 +848,10 @@ class MemoryService:
                 domain_score += 0.05
             if "empirical" in modes and contains_any_marker(row.content, EMPIRICAL_MARKERS):
                 domain_score += 0.05
+            state_score = 0.0
+            if state_field_terms:
+                state_coverage = len(state_field_terms & terms_for_row) / len(state_field_terms)
+                state_score = 0.18 * state_coverage - 0.10 * (1.0 - state_coverage)
 
             direct_bonus = 0.025 if state.channels & {"core", "anchor"} else 0.0
             direct_ranks = [
@@ -474,6 +876,7 @@ class MemoryService:
                 + time_score
                 + lifecycle_score
                 + domain_score
+                + state_score
                 + direct_bonus
                 + rank_bonus
             )
@@ -558,12 +961,13 @@ class MemoryService:
         return selected
 
     @staticmethod
-    def _source_line(row: MemoryRow) -> str:
+    def _source_line(row: MemoryRow, content: str | None = None) -> str:
+        rendered_content = row.content if content is None else content
         if row.occurred_at is not None:
             created_at = datetime.fromtimestamp(row.occurred_at / 1000, tz=timezone.utc)
             source_time = created_at.isoformat().replace("+00:00", "Z")
-            return f"[{row.id} | {row.role} | {source_time}] {row.content}"
-        return f"[{row.id} | {row.role}] {row.content}"
+            return f"[{row.id} | {row.role} | {source_time}] {rendered_content}"
+        return f"[{row.id} | {row.role}] {rendered_content}"
 
     def _render_blocks(
         self,
@@ -572,10 +976,34 @@ class MemoryService:
         modes: set[str],
         context_span: str,
         suppressed: set[str],
+        projections: dict[str, list[str]],
     ) -> list[SearchItem]:
         if not selected:
             return []
-        if "sensitive" in modes or context_span == "narrow":
+        chronology_enabled = self.settings.temporal_state_mode in {"chronology", "deterministic"}
+        chronological_query = chronology_enabled and is_trajectory_query(request.query)
+        if chronological_query:
+            selected = sorted(selected, key=lambda item: self._effective_at(item[1]))
+        procedural_ordering = (
+            self.settings.procedural_mode in {"ordering", "deterministic"}
+            and any(procedure_step_number(row.content) is not None for _, row in selected)
+        )
+        if procedural_ordering:
+            selected = sorted(
+                selected,
+                key=lambda item: (
+                    procedure_step_number(item[1].content) is None,
+                    procedure_step_number(item[1].content) or 0,
+                ),
+            )
+        if projections or modes & {"validated_path", "procedural_package"}:
+            radius = 0
+        elif (
+            self.settings.evidence_gate in {"disclosure", "deterministic"}
+            and "sensitive" in modes
+        ):
+            radius = 0
+        elif "sensitive" in modes or context_span == "narrow":
             radius = 1
         elif context_span == "broad" or modes & {"rule", "workflow", "empirical"}:
             radius = 4
@@ -645,9 +1073,24 @@ class MemoryService:
                 for row in session_rows[interval.session_id][interval.start : interval.stop]
                 if row.id not in suppressed
             ]
+            if chronological_query:
+                rows.sort(key=self._effective_at)
+            if procedural_ordering:
+                rows.sort(
+                    key=lambda row: (
+                        procedure_step_number(row.content) is None,
+                        procedure_step_number(row.content) or 0,
+                    )
+                )
             if not rows:
                 rows = [interval.anchor]
-            lines = [self._source_line(row) for row in rows]
+            lines: list[str] = []
+            for row in rows:
+                excerpts = projections.get(row.id)
+                if excerpts:
+                    lines.extend(self._source_line(row, excerpt) for excerpt in excerpts)
+                else:
+                    lines.append(self._source_line(row))
             evidence = "\n".join(lines)
             if output_characters + len(evidence) > self.settings.max_output_chars:
                 anchor_line = self._source_line(interval.anchor)
@@ -675,9 +1118,15 @@ class MemoryService:
 
     def search(self, request: SearchRequest) -> list[SearchItem]:
         analysis = self.llm.analyze_query(request.query, request.options)
-        states, query_terms, option_terms, intent, modes, suppressed = self._collect_candidates(
-            request, analysis
-        )
+        (
+            states,
+            query_terms,
+            option_terms,
+            intent,
+            modes,
+            suppressed,
+            projections,
+        ) = self._collect_candidates(request, analysis)
         scored, row_terms = self._score_candidates(
             states,
             request,
@@ -701,4 +1150,5 @@ class MemoryService:
             modes,
             analysis.context_span,
             suppressed,
+            projections,
         )

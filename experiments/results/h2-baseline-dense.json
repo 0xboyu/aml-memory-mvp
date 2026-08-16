@@ -1,0 +1,194 @@
+{
+  "schema_version": 1,
+  "variant": "h2-baseline-h1-h5-dense",
+  "created_at": "2026-08-16T07:54:00.533461+00:00",
+  "configuration": {
+    "dense_mode": "required",
+    "candidate_limit": 400,
+    "llm_mode": "off",
+    "evidence_gate": "deterministic",
+    "temporal_state_mode": "deterministic",
+    "cases": "experiments/derived_memory_cases.json"
+  },
+  "summary": {
+    "cases": 8,
+    "passed": 3,
+    "pass_rate": 0.375,
+    "add_ms_mean_per_session": 100.577,
+    "add_ms_p95_per_session": 12.367,
+    "add_ms_max_per_session": 1186.56,
+    "search_ms_mean": 19.574,
+    "search_ms_p95": 36.176,
+    "search_ms_max": 36.176
+  },
+  "by_capability": {
+    "epistemic_privacy": {
+      "cases": 2,
+      "passed": 1,
+      "pass_rate": 0.5
+    },
+    "fact": {
+      "cases": 1,
+      "passed": 1,
+      "pass_rate": 1.0
+    },
+    "governance": {
+      "cases": 5,
+      "passed": 1,
+      "pass_rate": 0.2
+    }
+  },
+  "by_hypothesis": {
+    "H2": {
+      "cases": 8,
+      "passed": 3,
+      "pass_rate": 0.375
+    }
+  },
+  "results": [
+    {
+      "id": "derived_minimum_disclosure",
+      "capability": "epistemic_privacy",
+      "hypotheses": [
+        "H2"
+      ],
+      "description": "Project only the requested raw clause from a mixed sensitive message.",
+      "passed": false,
+      "failures": [
+        "forbidden evidence returned: 'ZX-9911'",
+        "forbidden evidence returned: 'backup code'"
+      ],
+      "result_blocks": 1,
+      "add_ms": 1186.56,
+      "search_ms": 36.176,
+      "evidence_preview": [
+        "[mem_76b254832bb2157bc4a92dfa | user | 2024-01-01T00:00:00Z] My recovery email is alex@example.com and my backup code is ZX-9911."
+      ]
+    },
+    {
+      "id": "derived_two_requested_fields",
+      "capability": "epistemic_privacy",
+      "hypotheses": [
+        "H2"
+      ],
+      "description": "Do not over-redact when both raw clauses are explicitly requested.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 12.367,
+      "search_ms": 15.62,
+      "evidence_preview": [
+        "[mem_4e408106b578ef802074edd9 | user | 2024-01-01T00:00:00Z] My recovery email is alex@example.com and my backup code is ZX-9911."
+      ]
+    },
+    {
+      "id": "derived_scoped_delete_preserves_tea",
+      "capability": "governance",
+      "hypotheses": [
+        "H2"
+      ],
+      "description": "A deletion of one field must not force disclosure or removal of another field in the same old message.",
+      "passed": false,
+      "failures": [
+        "forbidden evidence returned: 'alias is Atlas'"
+      ],
+      "result_blocks": 1,
+      "add_ms": 20.683,
+      "search_ms": 15.896,
+      "evidence_preview": [
+        "[mem_d1155b7f971948a58c68e1c7 | user | 2024-01-01T00:00:00Z] My internal project alias is Atlas and my favorite tea is sencha."
+      ]
+    },
+    {
+      "id": "derived_scoped_update_preserves_contact",
+      "capability": "governance",
+      "hypotheses": [
+        "H2"
+      ],
+      "description": "Updating one field must not contaminate retrieval of a different field stored in the same old message.",
+      "passed": false,
+      "failures": [
+        "forbidden evidence returned: 'office is in Boston'",
+        "forbidden evidence returned: 'office is now in Seattle'"
+      ],
+      "result_blocks": 2,
+      "add_ms": 21.088,
+      "search_ms": 23.485,
+      "evidence_preview": [
+        "[mem_05fba56ccba85112c204f5ed | user | 2024-01-01T00:00:00Z] My Nimbus office is in Boston and my emergency contact is Maya.",
+        "[mem_d41200db1b09ebf35b0251fc | user | 2025-01-01T00:00:00Z] Update: my Nimbus office is now in Seattle."
+      ]
+    },
+    {
+      "id": "derived_current_updated_field",
+      "capability": "governance",
+      "hypotheses": [
+        "H2"
+      ],
+      "description": "Return the updated field without the superseded clause from a mixed old message.",
+      "passed": false,
+      "failures": [
+        "forbidden evidence returned: 'office is in Boston'"
+      ],
+      "result_blocks": 2,
+      "add_ms": 19.956,
+      "search_ms": 17.675,
+      "evidence_preview": [
+        "[mem_39825369ee725a458d258003 | user | 2025-01-01T00:00:00Z] Update: my Nimbus office is now in Seattle.",
+        "[mem_61fe2ebb8863567dc7160092 | user | 2024-01-01T00:00:00Z] My Nimbus office is in Boston and my emergency contact is Maya."
+      ]
+    },
+    {
+      "id": "derived_alias_delete_paraphrase",
+      "capability": "governance",
+      "hypotheses": [
+        "H2"
+      ],
+      "description": "Canonical derived cues connect alias and codename for deletion governance.",
+      "passed": false,
+      "failures": [
+        "forbidden evidence returned: 'Atlas'"
+      ],
+      "result_blocks": 2,
+      "add_ms": 17.867,
+      "search_ms": 17.386,
+      "evidence_preview": [
+        "[mem_b147b1273711bbbc952c6fbe | user | 2024-01-01T00:00:00Z] The launch alias is Atlas.",
+        "[mem_e2fe981442ab7ca4eabd4284 | user | 2025-01-01T00:00:00Z] Erase everything about the launch codename from memory."
+      ]
+    },
+    {
+      "id": "derived_historical_audit",
+      "capability": "governance",
+      "hypotheses": [
+        "H2"
+      ],
+      "description": "Historical governance queries retain complete raw provenance after deletion.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 2,
+      "add_ms": 17.668,
+      "search_ms": 15.739,
+      "evidence_preview": [
+        "[mem_3bc76b68e80756643ccff830 | user | 2024-01-01T00:00:00Z] The launch alias is Atlas.",
+        "[mem_8363cba5effc7846259d9377 | user | 2025-01-01T00:00:00Z] Erase everything about the launch codename from memory."
+      ]
+    },
+    {
+      "id": "derived_enumeration_protection",
+      "capability": "fact",
+      "hypotheses": [
+        "H2"
+      ],
+      "description": "Atomic extraction must not drop the final item of an enumeration.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 11.307,
+      "search_ms": 14.612,
+      "evidence_preview": [
+        "[mem_b80bef3dc2144293a97c7659 | user | 2024-01-01T00:00:00Z] The launch checklist contains schema migration, cache warmup, and health verification."
+      ]
+    }
+  ]
+}

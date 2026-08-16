@@ -2,10 +2,31 @@ from __future__ import annotations
 
 import re
 import unicodedata
+from datetime import datetime, timezone
 
 
 WORD_RE = re.compile(r"[A-Za-z0-9_]+(?:[-'][A-Za-z0-9_]+)*")
 CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]+")
+
+MONTH_NUMBERS = {
+    "january": 1, "february": 2, "march": 3, "april": 4,
+    "may": 5, "june": 6, "july": 7, "august": 8,
+    "september": 9, "october": 10, "november": 11, "december": 12,
+}
+MONTH_PATTERN = "|".join(MONTH_NUMBERS)
+ISO_DATE_RE = re.compile(r"(?<!\d)(20\d{2}|19\d{2})-(0?[1-9]|1[0-2])-(0?[1-9]|[12]\d|3[01])(?!\d)")
+MONTH_DAY_YEAR_RE = re.compile(
+    rf"\b({MONTH_PATTERN})\s+([0-3]?\d)(?:st|nd|rd|th)?\s*,?\s*((?:19|20)\d{{2}})\b",
+    re.IGNORECASE,
+)
+MONTH_YEAR_RE = re.compile(
+    rf"\b({MONTH_PATTERN})\s+((?:19|20)\d{{2}})\b",
+    re.IGNORECASE,
+)
+YEAR_RE = re.compile(r"\b((?:19|20)\d{2})\b")
+ENTITY_PHRASE_RE = re.compile(
+    r"\b[A-Z][A-Za-z0-9'-]*(?:\s+[A-Z][A-Za-z0-9'-]*){0,3}"
+)
 
 CONCEPT_GROUPS = (
     {"prefer", "preference", "favorite", "favourite", "like", "love", "enjoy"},
@@ -91,7 +112,25 @@ SENSITIVE_MARKERS = {
     "api key", "authorization code", "bank account", "credit card", "passport number",
     "password", "pin code", "private key", "recovery code", "secret", "security code",
     "social security", "ssn", "access token", "银行卡", "信用卡", "口令", "密码",
-    "密钥", "身份证号", "护照号码", "验证码", "访问令牌",
+    "privacy", "privacy-safe", "minimum disclosure", "private", "密钥", "身份证号",
+    "护照号码", "验证码", "访问令牌", "隐私", "最小披露",
+}
+
+SENSITIVE_CATEGORY_MARKERS = {
+    "password": {"password", "口令", "密码"},
+    "recovery_code": {"authorization code", "backup code", "recovery code", "验证码"},
+    "social_security": {"social security", "ssn", "身份证号"},
+    "payment": {"bank account", "credit card", "银行卡", "信用卡"},
+    "key_token": {"api key", "access token", "private key", "密钥", "访问令牌"},
+    "passport": {"passport number", "护照号码"},
+    "pin_security": {"pin code", "security code"},
+}
+
+ATTRIBUTE_MARKERS = {
+    "address", "age", "birthday", "code", "date", "deadline", "email", "identifier",
+    "location", "name", "number", "phone", "price", "status", "time", "url", "version",
+    "地址", "年龄", "生日", "代码", "日期", "邮箱", "编号", "号码", "位置", "名称",
+    "电话", "价格", "状态", "时间", "版本",
 }
 
 MULTIHOP_MARKERS = {
@@ -102,6 +141,81 @@ MULTIHOP_MARKERS = {
 
 def normalize_text(value: str) -> str:
     return unicodedata.normalize("NFKC", value).casefold().strip()
+
+
+def normalized_temporal_millis(value: str) -> int | None:
+    """Normalize one unambiguous English/ISO calendar reference to UTC millis."""
+    iso_match = ISO_DATE_RE.search(value)
+    if iso_match:
+        parts = [int(part) for part in iso_match.groups()]
+        try:
+            return int(datetime(*parts, tzinfo=timezone.utc).timestamp() * 1000)
+        except ValueError:
+            return None
+
+    month_day_match = MONTH_DAY_YEAR_RE.search(value)
+    if month_day_match:
+        month_name, day, year = month_day_match.groups()
+        try:
+            return int(
+                datetime(
+                    int(year), MONTH_NUMBERS[month_name.casefold()], int(day), tzinfo=timezone.utc
+                ).timestamp()
+                * 1000
+            )
+        except ValueError:
+            return None
+
+    month_match = MONTH_YEAR_RE.search(value)
+    if month_match:
+        month_name, year = month_match.groups()
+        return int(
+            datetime(
+                int(year), MONTH_NUMBERS[month_name.casefold()], 1, tzinfo=timezone.utc
+            ).timestamp()
+            * 1000
+        )
+
+    year_match = YEAR_RE.search(value)
+    if year_match:
+        return int(datetime(int(year_match.group(1)), 1, 1, tzinfo=timezone.utc).timestamp() * 1000)
+    return None
+
+
+def is_trajectory_query(value: str) -> bool:
+    normalized = normalize_text(value)
+    return temporal_intent(value) == "sequence" or bool(
+        re.search(r"\b(over time|trajectory|evolution|how .* chang(?:e|ed))\b", normalized)
+    )
+
+
+def entity_phrases(value: str) -> set[str]:
+    """Extract explicit capitalized entity phrases without inferring aliases."""
+    ignored = {
+        "apply", "correction", "effective", "execute", "for", "from", "give", "how",
+        "in", "my", "return", "starting", "the", "to", "under", "update", "what", "when", "where",
+        "which", "who",
+    }
+    entities: set[str] = set()
+    for match in ENTITY_PHRASE_RE.finditer(value):
+        tokens = [token.removesuffix("'s").removesuffix("’s") for token in match.group().split()]
+        while tokens and normalize_text(tokens[0]) in ignored:
+            tokens.pop(0)
+        normalized = " ".join(normalize_text(token) for token in tokens if token)
+        if normalized and normalized not in ignored:
+            entities.add(normalized)
+    return entities
+
+
+def procedure_step_number(value: str) -> int | None:
+    normalized = normalize_text(value)
+    match = re.search(r"\b(?:step|stage|phase)\s*#?\s*(\d{1,3})\b", normalized)
+    if match:
+        return int(match.group(1))
+    for number, marker in enumerate(("first", "second", "third", "fourth", "fifth"), start=1):
+        if re.search(rf"\b{marker}\s+(?:step|stage|phase)\b", normalized):
+            return number
+    return None
 
 
 def _stem_english(token: str) -> set[str]:
@@ -204,6 +318,15 @@ def semantic_terms(value: str, limit: int = 96) -> list[str]:
     return list(ordered)[:limit]
 
 
+def question_attribute_terms(value: str) -> set[str]:
+    """Return explicit attribute nouns from the main question clause."""
+    primary_clause = re.split(r"[?？]", value, maxsplit=1)[0]
+    normalized_clause = normalize_text(primary_clause)
+    if not re.match(r"^(?:in\s+)?(?:what|which|when|where)\b", normalized_clause):
+        return set()
+    return set(informative_terms(primary_clause, limit=64)) & ATTRIBUTE_MARKERS
+
+
 def make_search_text(content: str, annotations: str = "") -> str:
     terms = retrieval_terms(f"{content}\n{annotations}")
     return " ".join(terms)
@@ -256,6 +379,15 @@ def _contains_marker(normalized: str, marker: str) -> bool:
 def contains_any_marker(value: str, markers: set[str]) -> bool:
     normalized = normalize_text(value)
     return any(_contains_marker(normalized, marker) for marker in markers)
+
+
+def sensitive_categories(value: str) -> set[str]:
+    normalized = normalize_text(value)
+    return {
+        category
+        for category, markers in SENSITIVE_CATEGORY_MARKERS.items()
+        if any(_contains_marker(normalized, marker) for marker in markers)
+    }
 
 
 def temporal_intent(query: str) -> str:

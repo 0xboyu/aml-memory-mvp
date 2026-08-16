@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "variant": "v0.5-release-h6-only",
+  "configuration": {
+    "evidence_gate": "off",
+    "temporal_state_mode": "off",
+    "derived_memory_mode": "off",
+    "path_validation_mode": "off",
+    "procedural_mode": "off",
+    "capability_router_mode": "deterministic",
+    "active_search_mode": "off",
+    "llm_mode": "off",
+    "candidate_limit": 400
+  },
+  "original_capability_suite": {
+    "cases": 29,
+    "v0.4_lexical_passed": 22,
+    "v0.5_lexical_passed": 22,
+    "v0.4_lexical_search_p95_ms": 15.811,
+    "v0.5_lexical_search_p95_ms": 16.03,
+    "v0.4_dense_passed": 21,
+    "v0.5_dense_passed": 21,
+    "v0.4_dense_search_p95_ms": 22.195,
+    "v0.5_dense_search_p95_ms": 23.969,
+    "failure_sets_identical": true
+  },
+  "dense_routing_stress_ab": {
+    "cases": 4,
+    "v0.4_passed": 2,
+    "v0.5_h6_passed": 4,
+    "v0.4_search_p95_ms": 41.644,
+    "v0.5_h6_search_p95_ms": 42.583,
+    "search_p95_ratio": 1.0225,
+    "v0.4_failures": [
+      "route_sensitive_tea_neighbor",
+      "route_sensitive_support_neighbor"
+    ],
+    "v0.5_h6_failures": [],
+    "exact_sensitive_control_preserved": true,
+    "dense_paraphrase_control_preserved": true
+  },
+  "interpretation": "H6-only has a direct causal privacy-routing gain over v0.4, preserves the original diagnostic, and stays below the latency ceiling."
+}

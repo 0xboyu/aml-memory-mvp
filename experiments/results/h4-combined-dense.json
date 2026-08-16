@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "variant": "h4-combined-dense",
+  "created_at": "2026-08-16T08:11:01.604251+00:00",
+  "configuration": {
+    "dense_mode": "required",
+    "candidate_limit": 400,
+    "llm_mode": "off",
+    "evidence_gate": "deterministic",
+    "temporal_state_mode": "deterministic",
+    "derived_memory_mode": "deterministic",
+    "path_validation_mode": "deterministic",
+    "procedural_mode": "deterministic",
+    "cases": "experiments/procedural_cases.json"
+  },
+  "summary": {
+    "cases": 4,
+    "passed": 4,
+    "pass_rate": 1.0,
+    "add_ms_mean_per_session": 101.79,
+    "add_ms_p95_per_session": 12.631,
+    "add_ms_max_per_session": 1188.651,
+    "search_ms_mean": 28.134,
+    "search_ms_p95": 45.373,
+    "search_ms_max": 45.373
+  },
+  "by_capability": {
+    "procedural": {
+      "cases": 4,
+      "passed": 4,
+      "pass_rate": 1.0
+    }
+  },
+  "by_hypothesis": {
+    "H4": {
+      "cases": 4,
+      "passed": 4,
+      "pass_rate": 1.0
+    }
+  },
+  "results": [
+    {
+      "id": "procedure_anchored_policy_scope",
+      "capability": "procedural",
+      "hypotheses": [
+        "H4"
+      ],
+      "description": "Keep the requested policy package and reject a structurally similar named-policy distractor.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 3,
+      "add_ms": 1223.586,
+      "search_ms": 45.373,
+      "evidence_preview": [
+        "[mem_59c9463e73a64188d40d68bf | user | 2024-01-03T00:00:00Z] Under Cedar, Dana is a manager requesting 150 dollars.",
+        "[mem_76b254832bb2157bc4a92dfa | user | 2024-01-01T00:00:00Z] Cedar expense rule: purchases up to 100 dollars are automatic.",
+        "[mem_2d1150a8fe6540cab82ffcd9 | assistant | 2024-01-02T00:00:00Z] Cedar exception: a manager may approve a purchase above 100 dollars."
+      ]
+    },
+    {
+      "id": "procedure_step_number_over_timestamp",
+      "capability": "procedural",
+      "hypotheses": [
+        "H4"
+      ],
+      "description": "Explicit workflow step numbers outrank misleading ingestion timestamps.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 3,
+      "add_ms": 31.863,
+      "search_ms": 19.431,
+      "evidence_preview": [
+        "[mem_057418ef8e1a9f6779ac089e | user | 2024-02-01T00:00:00Z] Orion deployment step 1: freeze writes.",
+        "[mem_7c89c4026460a8f435869148 | assistant | 2024-03-01T00:00:00Z] Orion deployment step 2: run the migration.",
+        "[mem_4e408106b578ef802074edd9 | assistant | 2024-01-01T00:00:00Z] Orion deployment step 3: restore writes."
+      ]
+    },
+    {
+      "id": "procedure_cross_session_package",
+      "capability": "procedural",
+      "hypotheses": [
+        "H4"
+      ],
+      "description": "Protect complete rule, exception, and applicability evidence across sessions.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 3,
+      "add_ms": 35.601,
+      "search_ms": 28.385,
+      "evidence_preview": [
+        "[mem_d1155b7f971948a58c68e1c7 | user | 2024-01-01T00:00:00Z] Lumen access rule: only trained operators may start the reactor.",
+        "[mem_4727c2ae41615579f45bfaf5 | user | 2024-01-03T00:00:00Z] For Lumen, Ivo is untrained and no emergency has been declared.",
+        "[mem_e4a6c53e2ef0cd22b988d12c | assistant | 2024-01-02T00:00:00Z] Lumen exception: an untrained operator may start it during a declared emergency."
+      ]
+    },
+    {
+      "id": "procedure_workflow_scope",
+      "capability": "procedural",
+      "hypotheses": [
+        "H4"
+      ],
+      "description": "A named workflow package excludes a different workflow with overlapping step language.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 2,
+      "add_ms": 32.219,
+      "search_ms": 19.347,
+      "evidence_preview": [
+        "[mem_05fba56ccba85112c204f5ed | user | 2024-01-01T00:00:00Z] Nova rollback step 1: stop traffic.",
+        "[mem_d41200db1b09ebf35b0251fc | assistant | 2024-01-02T00:00:00Z] Nova rollback step 2: restore the snapshot."
+      ]
+    }
+  ]
+}

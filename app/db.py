@@ -8,6 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .embeddings import EncodedVector
+from .derived import extract_atomic_excerpts
 from .schemas import AddRequest
 from .text import make_search_text
 
@@ -43,9 +44,22 @@ class VectorMemoryRow:
     embedding: bytes
 
 
+@dataclass(frozen=True)
+class DerivedMemoryRow:
+    memory: MemoryRow
+    fact_id: str
+    fact_ordinal: int
+    start_offset: int
+    stop_offset: int
+    text: str
+    search_text: str
+    fts_rank: float
+
+
 class MemoryDatabase:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, derived_enabled: bool = False):
         self.path = path
+        self.derived_enabled = derived_enabled
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.path, timeout=60, isolation_level=None)
@@ -105,6 +119,30 @@ class MemoryDatabase:
 
                 CREATE INDEX IF NOT EXISTS idx_memory_vectors_v4_model
                     ON memory_vectors_v4(model);
+
+                CREATE TABLE IF NOT EXISTS derived_facts_v5 (
+                    id TEXT PRIMARY KEY,
+                    memory_id TEXT NOT NULL,
+                    user_id TEXT NOT NULL,
+                    ordinal INTEGER NOT NULL,
+                    start_offset INTEGER NOT NULL,
+                    stop_offset INTEGER NOT NULL,
+                    text TEXT NOT NULL,
+                    search_text TEXT NOT NULL,
+                    UNIQUE(memory_id, ordinal),
+                    FOREIGN KEY(memory_id) REFERENCES memories(id) ON DELETE CASCADE
+                );
+
+                CREATE INDEX IF NOT EXISTS idx_derived_facts_v5_memory
+                    ON derived_facts_v5(memory_id);
+
+                CREATE VIRTUAL TABLE IF NOT EXISTS derived_fts_v5 USING fts5(
+                    id UNINDEXED,
+                    user_id UNINDEXED,
+                    text,
+                    search_text,
+                    tokenize='porter unicode61 remove_diacritics 2'
+                );
                 """
             )
             indexed = connection.execute("SELECT count(*) FROM memory_fts_v3").fetchone()[0]
@@ -116,6 +154,51 @@ class MemoryDatabase:
                     SELECT id, user_id, content, search_text FROM memories
                     """
                 )
+            if self.derived_enabled:
+                self._backfill_derived(connection)
+
+    @staticmethod
+    def _insert_derived(
+        connection: sqlite3.Connection,
+        memory_id: str,
+        user_id: str,
+        content: str,
+    ) -> None:
+        for excerpt in extract_atomic_excerpts(content):
+            digest = hashlib.sha256(f"{memory_id}:{excerpt.ordinal}".encode()).hexdigest()[:24]
+            fact_id = f"fact_{digest}"
+            connection.execute(
+                """
+                INSERT OR IGNORE INTO derived_facts_v5(
+                    id, memory_id, user_id, ordinal, start_offset, stop_offset, text, search_text
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    fact_id, memory_id, user_id, excerpt.ordinal, excerpt.start, excerpt.stop,
+                    excerpt.text, excerpt.search_text,
+                ),
+            )
+            connection.execute(
+                """
+                INSERT INTO derived_fts_v5(id, user_id, text, search_text)
+                SELECT ?, ?, ?, ?
+                WHERE NOT EXISTS (SELECT 1 FROM derived_fts_v5 WHERE id = ?)
+                """,
+                (fact_id, user_id, excerpt.text, excerpt.search_text, fact_id),
+            )
+
+    def _backfill_derived(self, connection: sqlite3.Connection) -> None:
+        rows = connection.execute(
+            """
+            SELECT m.id, m.user_id, m.content
+            FROM memories AS m
+            WHERE NOT EXISTS (
+                SELECT 1 FROM derived_facts_v5 AS d WHERE d.memory_id = m.id
+            )
+            """
+        ).fetchall()
+        for row in rows:
+            self._insert_derived(connection, row["id"], row["user_id"], row["content"])
 
     def request_scope(self, request_id: str) -> tuple[str, str] | None:
         with self._connect() as connection:
@@ -180,6 +263,10 @@ class MemoryDatabase:
                     "INSERT INTO memory_fts_v3(id, user_id, content, search_text) VALUES (?, ?, ?, ?)",
                     (memory_id, request.user_id, message.content, search_text),
                 )
+                if self.derived_enabled:
+                    self._insert_derived(
+                        connection, memory_id, request.user_id, message.content
+                    )
                 if vectors and ordinal < len(vectors):
                     vector = vectors[ordinal]
                     connection.execute(
@@ -212,6 +299,80 @@ class MemoryDatabase:
                 (query, user_id, limit),
             ).fetchall()
         return [MemoryRow(**dict(row)) for row in rows]
+
+    @staticmethod
+    def _derived_row(data: dict) -> DerivedMemoryRow:
+        return DerivedMemoryRow(
+            memory=MemoryRow(
+                id=data["memory_id"],
+                row_id=data["row_id"],
+                content=data["content"],
+                role=data["role"],
+                session_id=data["session_id"],
+                request_id=data["request_id"],
+                ordinal=data["memory_ordinal"],
+                occurred_at=data["occurred_at"],
+                created_at=data["created_at"],
+                search_text=data["memory_search_text"],
+                fts_rank=data["fts_rank"],
+            ),
+            fact_id=data["fact_id"],
+            fact_ordinal=data["fact_ordinal"],
+            start_offset=data["start_offset"],
+            stop_offset=data["stop_offset"],
+            text=data["fact_text"],
+            search_text=data["fact_search_text"],
+            fts_rank=data["fts_rank"],
+        )
+
+    def search_derived(self, user_id: str, query: str, limit: int) -> list[DerivedMemoryRow]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT d.id AS fact_id, d.ordinal AS fact_ordinal,
+                       d.start_offset, d.stop_offset, d.text AS fact_text,
+                       d.search_text AS fact_search_text,
+                       m.id AS memory_id, m.rowid AS row_id, m.content, m.role,
+                       m.session_id, m.request_id, m.ordinal AS memory_ordinal,
+                       m.occurred_at, m.created_at, m.search_text AS memory_search_text,
+                       bm25(derived_fts_v5, 0.0, 0.0, 1.0, 2.0) AS fts_rank
+                FROM derived_fts_v5
+                JOIN derived_facts_v5 AS d ON d.id = derived_fts_v5.id
+                JOIN memories AS m ON m.id = d.memory_id
+                WHERE derived_fts_v5 MATCH ? AND derived_fts_v5.user_id = ?
+                ORDER BY fts_rank ASC
+                LIMIT ?
+                """,
+                (query, user_id, limit),
+            ).fetchall()
+        return [self._derived_row(dict(row)) for row in rows]
+
+    def derived_for_memories(
+        self,
+        user_id: str,
+        memory_ids: set[str],
+    ) -> list[DerivedMemoryRow]:
+        if not memory_ids:
+            return []
+        placeholders = ",".join("?" for _ in memory_ids)
+        with self._connect() as connection:
+            rows = connection.execute(
+                f"""
+                SELECT d.id AS fact_id, d.ordinal AS fact_ordinal,
+                       d.start_offset, d.stop_offset, d.text AS fact_text,
+                       d.search_text AS fact_search_text,
+                       m.id AS memory_id, m.rowid AS row_id, m.content, m.role,
+                       m.session_id, m.request_id, m.ordinal AS memory_ordinal,
+                       m.occurred_at, m.created_at, m.search_text AS memory_search_text,
+                       1000.0 AS fts_rank
+                FROM derived_facts_v5 AS d
+                JOIN memories AS m ON m.id = d.memory_id
+                WHERE m.user_id = ? AND m.id IN ({placeholders})
+                ORDER BY m.rowid, d.ordinal
+                """,
+                (user_id, *sorted(memory_ids)),
+            ).fetchall()
+        return [self._derived_row(dict(row)) for row in rows]
 
     def recent(self, user_id: str, limit: int) -> list[MemoryRow]:
         with self._connect() as connection:

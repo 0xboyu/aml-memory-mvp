@@ -1,0 +1,182 @@
+{
+  "schema_version": 1,
+  "variant": "h2-projection-lexical",
+  "created_at": "2026-08-16T08:00:15.013826+00:00",
+  "configuration": {
+    "dense_mode": "off",
+    "candidate_limit": 400,
+    "llm_mode": "off",
+    "evidence_gate": "deterministic",
+    "temporal_state_mode": "deterministic",
+    "derived_memory_mode": "projection",
+    "cases": "experiments/derived_memory_cases.json"
+  },
+  "summary": {
+    "cases": 8,
+    "passed": 7,
+    "pass_rate": 0.875,
+    "add_ms_mean_per_session": 3.185,
+    "add_ms_p95_per_session": 3.443,
+    "add_ms_max_per_session": 4.12,
+    "search_ms_mean": 14.072,
+    "search_ms_p95": 30.157,
+    "search_ms_max": 30.157
+  },
+  "by_capability": {
+    "epistemic_privacy": {
+      "cases": 2,
+      "passed": 2,
+      "pass_rate": 1.0
+    },
+    "fact": {
+      "cases": 1,
+      "passed": 1,
+      "pass_rate": 1.0
+    },
+    "governance": {
+      "cases": 5,
+      "passed": 4,
+      "pass_rate": 0.8
+    }
+  },
+  "by_hypothesis": {
+    "H2": {
+      "cases": 8,
+      "passed": 7,
+      "pass_rate": 0.875
+    }
+  },
+  "results": [
+    {
+      "id": "derived_minimum_disclosure",
+      "capability": "epistemic_privacy",
+      "hypotheses": [
+        "H2"
+      ],
+      "description": "Project only the requested raw clause from a mixed sensitive message.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 4.12,
+      "search_ms": 30.157,
+      "evidence_preview": [
+        "[mem_76b254832bb2157bc4a92dfa | user | 2024-01-01T00:00:00Z] My recovery email is alex@example.com"
+      ]
+    },
+    {
+      "id": "derived_two_requested_fields",
+      "capability": "epistemic_privacy",
+      "hypotheses": [
+        "H2"
+      ],
+      "description": "Do not over-redact when both raw clauses are explicitly requested.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 3.443,
+      "search_ms": 9.389,
+      "evidence_preview": [
+        "[mem_4e408106b578ef802074edd9 | user | 2024-01-01T00:00:00Z] My recovery email is alex@example.com and my backup code is ZX-9911."
+      ]
+    },
+    {
+      "id": "derived_scoped_delete_preserves_tea",
+      "capability": "governance",
+      "hypotheses": [
+        "H2"
+      ],
+      "description": "A deletion of one field must not force disclosure or removal of another field in the same old message.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 6.086,
+      "search_ms": 10.399,
+      "evidence_preview": [
+        "[mem_d1155b7f971948a58c68e1c7 | user | 2024-01-01T00:00:00Z] my favorite tea is sencha."
+      ]
+    },
+    {
+      "id": "derived_scoped_update_preserves_contact",
+      "capability": "governance",
+      "hypotheses": [
+        "H2"
+      ],
+      "description": "Updating one field must not contaminate retrieval of a different field stored in the same old message.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 5.867,
+      "search_ms": 13.529,
+      "evidence_preview": [
+        "[mem_05fba56ccba85112c204f5ed | user | 2024-01-01T00:00:00Z] my emergency contact is Maya."
+      ]
+    },
+    {
+      "id": "derived_current_updated_field",
+      "capability": "governance",
+      "hypotheses": [
+        "H2"
+      ],
+      "description": "Return the updated field without the superseded clause from a mixed old message.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 6.013,
+      "search_ms": 13.522,
+      "evidence_preview": [
+        "[mem_39825369ee725a458d258003 | user | 2025-01-01T00:00:00Z] Update: my Nimbus office is now in Seattle."
+      ]
+    },
+    {
+      "id": "derived_alias_delete_paraphrase",
+      "capability": "governance",
+      "hypotheses": [
+        "H2"
+      ],
+      "description": "Canonical derived cues connect alias and codename for deletion governance.",
+      "passed": false,
+      "failures": [
+        "forbidden evidence returned: 'Atlas'"
+      ],
+      "result_blocks": 1,
+      "add_ms": 6.067,
+      "search_ms": 18.441,
+      "evidence_preview": [
+        "[mem_b147b1273711bbbc952c6fbe | user | 2024-01-01T00:00:00Z] The launch alias is Atlas."
+      ]
+    },
+    {
+      "id": "derived_historical_audit",
+      "capability": "governance",
+      "hypotheses": [
+        "H2"
+      ],
+      "description": "Historical governance queries retain complete raw provenance after deletion.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 2,
+      "add_ms": 6.384,
+      "search_ms": 8.702,
+      "evidence_preview": [
+        "[mem_3bc76b68e80756643ccff830 | user | 2024-01-01T00:00:00Z] The launch alias is Atlas.",
+        "[mem_8363cba5effc7846259d9377 | user | 2025-01-01T00:00:00Z] Erase everything about the launch codename from memory."
+      ]
+    },
+    {
+      "id": "derived_enumeration_protection",
+      "capability": "fact",
+      "hypotheses": [
+        "H2"
+      ],
+      "description": "Atomic extraction must not drop the final item of an enumeration.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 3.424,
+      "search_ms": 8.434,
+      "evidence_preview": [
+        "[mem_b80bef3dc2144293a97c7659 | user | 2024-01-01T00:00:00Z] The launch checklist contains schema migration, cache warmup, and health verification."
+      ]
+    }
+  ]
+}

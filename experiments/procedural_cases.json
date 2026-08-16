@@ -1,0 +1,59 @@
+[
+  {
+    "id": "procedure_anchored_policy_scope",
+    "capability": "procedural",
+    "hypotheses": ["H4"],
+    "description": "Keep the requested policy package and reject a structurally similar named-policy distractor.",
+    "sessions": [
+      {"id": "cedar-rule", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "Cedar expense rule: purchases up to 100 dollars are automatic."}]},
+      {"id": "cedar-exception", "messages": [{"role": "assistant", "timestamp": 1704153600000, "content": "Cedar exception: a manager may approve a purchase above 100 dollars."}]},
+      {"id": "cedar-case", "messages": [{"role": "user", "timestamp": 1704240000000, "content": "Under Cedar, Dana is a manager requesting 150 dollars."}]},
+      {"id": "quartz", "messages": [{"role": "assistant", "timestamp": 1704326400000, "content": "Quartz expense rule: every purchase above 80 dollars must be rejected."}]}
+    ],
+    "query": "Under the Cedar expense rule and exception, how should Dana's 150 dollar request be handled?",
+    "top_k": 4,
+    "expect": {"include": ["up to 100 dollars", "manager may approve", "Dana is a manager", "150 dollars"], "exclude": ["Quartz", "above 80 dollars"]}
+  },
+  {
+    "id": "procedure_step_number_over_timestamp",
+    "capability": "procedural",
+    "hypotheses": ["H4"],
+    "description": "Explicit workflow step numbers outrank misleading ingestion timestamps.",
+    "sessions": [
+      {"id": "step3", "messages": [{"role": "assistant", "timestamp": 1704067200000, "content": "Orion deployment step 3: restore writes."}]},
+      {"id": "step1", "messages": [{"role": "user", "timestamp": 1706745600000, "content": "Orion deployment step 1: freeze writes."}]},
+      {"id": "step2", "messages": [{"role": "assistant", "timestamp": 1709251200000, "content": "Orion deployment step 2: run the migration."}]}
+    ],
+    "query": "Execute the Orion deployment workflow in step order.",
+    "top_k": 3,
+    "expect": {"include": ["freeze writes", "run the migration", "restore writes"], "ordered": [["step 1", "step 2", "step 3"]]}
+  },
+  {
+    "id": "procedure_cross_session_package",
+    "capability": "procedural",
+    "hypotheses": ["H4"],
+    "description": "Protect complete rule, exception, and applicability evidence across sessions.",
+    "sessions": [
+      {"id": "rule", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "Lumen access rule: only trained operators may start the reactor."}]},
+      {"id": "exception", "messages": [{"role": "assistant", "timestamp": 1704153600000, "content": "Lumen exception: an untrained operator may start it during a declared emergency."}]},
+      {"id": "case", "messages": [{"role": "user", "timestamp": 1704240000000, "content": "For Lumen, Ivo is untrained and no emergency has been declared."}]}
+    ],
+    "query": "Apply the Lumen access rule and exception to Ivo.",
+    "top_k": 3,
+    "expect": {"include": ["only trained operators", "untrained operator may", "Ivo is untrained", "no emergency"]}
+  },
+  {
+    "id": "procedure_workflow_scope",
+    "capability": "procedural",
+    "hypotheses": ["H4"],
+    "description": "A named workflow package excludes a different workflow with overlapping step language.",
+    "sessions": [
+      {"id": "nova1", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "Nova rollback step 1: stop traffic."}]},
+      {"id": "nova2", "messages": [{"role": "assistant", "timestamp": 1704153600000, "content": "Nova rollback step 2: restore the snapshot."}]},
+      {"id": "atlas", "messages": [{"role": "assistant", "timestamp": 1704240000000, "content": "Atlas rollback step 1: delete the snapshot permanently."}]}
+    ],
+    "query": "What is the Nova rollback workflow in order?",
+    "top_k": 3,
+    "expect": {"include": ["stop traffic", "restore the snapshot"], "exclude": ["Atlas", "delete the snapshot permanently"], "ordered": [["step 1", "step 2"]]}
+  }
+]

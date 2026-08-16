@@ -1,0 +1,617 @@
+{
+  "schema_version": 1,
+  "variant": "h5b-dense-floor-lexical",
+  "created_at": "2026-08-16T07:38:20.152994+00:00",
+  "configuration": {
+    "dense_mode": "off",
+    "candidate_limit": 400,
+    "llm_mode": "off",
+    "evidence_gate": "dense_floor",
+    "cases": "experiments/capability_cases.json"
+  },
+  "summary": {
+    "cases": 29,
+    "passed": 22,
+    "pass_rate": 0.7586,
+    "add_ms_mean_per_session": 2.183,
+    "add_ms_p95_per_session": 2.532,
+    "add_ms_max_per_session": 2.641,
+    "search_ms_mean": 8.951,
+    "search_ms_p95": 14.658,
+    "search_ms_max": 23.931
+  },
+  "by_capability": {
+    "epistemic_privacy": {
+      "cases": 5,
+      "passed": 2,
+      "pass_rate": 0.4
+    },
+    "evidence_path": {
+      "cases": 4,
+      "passed": 2,
+      "pass_rate": 0.5
+    },
+    "fact": {
+      "cases": 4,
+      "passed": 3,
+      "pass_rate": 0.75
+    },
+    "governance": {
+      "cases": 5,
+      "passed": 5,
+      "pass_rate": 1.0
+    },
+    "personalization": {
+      "cases": 2,
+      "passed": 2,
+      "pass_rate": 1.0
+    },
+    "procedural": {
+      "cases": 4,
+      "passed": 4,
+      "pass_rate": 1.0
+    },
+    "temporal": {
+      "cases": 5,
+      "passed": 4,
+      "pass_rate": 0.8
+    }
+  },
+  "by_hypothesis": {
+    "H1": {
+      "cases": 6,
+      "passed": 5,
+      "pass_rate": 0.8333
+    },
+    "H2": {
+      "cases": 11,
+      "passed": 10,
+      "pass_rate": 0.9091
+    },
+    "H3": {
+      "cases": 6,
+      "passed": 3,
+      "pass_rate": 0.5
+    },
+    "H4": {
+      "cases": 6,
+      "passed": 6,
+      "pass_rate": 1.0
+    },
+    "H5": {
+      "cases": 11,
+      "passed": 7,
+      "pass_rate": 0.6364
+    },
+    "H6": {
+      "cases": 19,
+      "passed": 14,
+      "pass_rate": 0.7368
+    },
+    "H7": {
+      "cases": 5,
+      "passed": 3,
+      "pass_rate": 0.6
+    }
+  },
+  "results": [
+    {
+      "id": "fact_direct_preference",
+      "capability": "fact",
+      "hypotheses": [
+        "H6"
+      ],
+      "description": "Protect direct factual recall.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 2.576,
+      "search_ms": 23.931,
+      "evidence_preview": [
+        "[mem_76b254832bb2157bc4a92dfa | user | 2024-01-01T00:00:00Z] My favorite drink is jasmine tea."
+      ]
+    },
+    {
+      "id": "fact_attribution",
+      "capability": "fact",
+      "hypotheses": [
+        "H3",
+        "H6"
+      ],
+      "description": "Protect speaker and action attribution.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 2.422,
+      "search_ms": 6.739,
+      "evidence_preview": [
+        "[mem_4e408106b578ef802074edd9 | user | 2024-01-01T00:00:00Z] Maya approved the blue release plan.\n[mem_d67e2048aa5129a57dc7e7c1 | assistant | 2024-01-01T00:01:00Z] Leon only reviewed the green draft."
+      ]
+    },
+    {
+      "id": "fact_enumeration",
+      "capability": "fact",
+      "hypotheses": [
+        "H4",
+        "H6"
+      ],
+      "description": "Protect complete set and enumeration evidence.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 2.168,
+      "search_ms": 5.948,
+      "evidence_preview": [
+        "[mem_d1155b7f971948a58c68e1c7 | user | 2024-01-01T00:00:00Z] The deployment checklist contains schema migration, cache warmup, and health verification."
+      ]
+    },
+    {
+      "id": "fact_paraphrase",
+      "capability": "fact",
+      "hypotheses": [
+        "H6"
+      ],
+      "description": "Protect semantic paraphrase retrieval.",
+      "passed": false,
+      "failures": [
+        "missing evidence: 'postponed the product launch'"
+      ],
+      "result_blocks": 0,
+      "add_ms": 2.106,
+      "search_ms": 3.832,
+      "evidence_preview": []
+    },
+    {
+      "id": "personalization_preference",
+      "capability": "personalization",
+      "hypotheses": [
+        "H2",
+        "H6"
+      ],
+      "description": "Protect explicit user preference evidence.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 2.141,
+      "search_ms": 9.983,
+      "evidence_preview": [
+        "[mem_61fe2ebb8863567dc7160092 | user | 2024-01-01T00:00:00Z] For travel, I prefer quiet window seats and avoid overnight flights."
+      ]
+    },
+    {
+      "id": "personalization_care_context",
+      "capability": "personalization",
+      "hypotheses": [
+        "H2",
+        "H5"
+      ],
+      "description": "Protect relevant personal-care context without unrelated history.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 4.193,
+      "search_ms": 8.115,
+      "evidence_preview": [
+        "[mem_b147b1273711bbbc952c6fbe | user | 2024-01-01T00:00:00Z] Crowded rooms can trigger my anxiety, so I use short breathing breaks."
+      ]
+    },
+    {
+      "id": "temporal_latest_state",
+      "capability": "temporal",
+      "hypotheses": [
+        "H1",
+        "H2",
+        "H6"
+      ],
+      "description": "Return the latest valid value for a current-state query.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 4.074,
+      "search_ms": 10.848,
+      "evidence_preview": [
+        "[mem_8363cba5effc7846259d9377 | user | 2025-01-01T00:00:00Z] Update: my current office is now in Seattle, not Boston."
+      ]
+    },
+    {
+      "id": "temporal_point_in_time",
+      "capability": "temporal",
+      "hypotheses": [
+        "H1",
+        "H2",
+        "H6"
+      ],
+      "description": "Resolve a historical value at a requested point in time.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 4.441,
+      "search_ms": 14.658,
+      "evidence_preview": [
+        "[mem_b80bef3dc2144293a97c7659 | user | 2023-01-01T00:00:00Z] In 2023 my office was in Boston."
+      ]
+    },
+    {
+      "id": "temporal_event_order",
+      "capability": "temporal",
+      "hypotheses": [
+        "H1",
+        "H6"
+      ],
+      "description": "Return event evidence in chronological rather than relevance-tie order.",
+      "passed": false,
+      "failures": [
+        "ordered evidence missing: 'moved into the office'"
+      ],
+      "result_blocks": 2,
+      "add_ms": 4.221,
+      "search_ms": 7.291,
+      "evidence_preview": [
+        "[mem_9a106e784f58d9a09dd3cdb8 | user | 2024-02-01T00:00:00Z] The team moved into the office.",
+        "[mem_89f8eae24df102504b6b2da6 | user | 2024-01-01T00:00:00Z] The team signed the lease."
+      ]
+    },
+    {
+      "id": "temporal_interval_evidence",
+      "capability": "temporal",
+      "hypotheses": [
+        "H1",
+        "H4"
+      ],
+      "description": "Retrieve both boundaries needed for interval reasoning.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 2.116,
+      "search_ms": 7.868,
+      "evidence_preview": [
+        "[mem_e7491205b698b01993519c08 | user | 2024-01-10T00:00:00Z] The migration started on January 10.\n[mem_dc16932194a78db9775b9c16 | assistant | 2024-01-15T00:00:00Z] The migration finished on January 15."
+      ]
+    },
+    {
+      "id": "temporal_stance_trajectory",
+      "capability": "temporal",
+      "hypotheses": [
+        "H1",
+        "H2"
+      ],
+      "description": "Distinguish a current stance from a superseded stance.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 4.689,
+      "search_ms": 8.002,
+      "evidence_preview": [
+        "[mem_8643d6366085056ab7170038 | user | 2025-01-01T00:00:00Z] I changed my mind and now support adopting the Atlas framework."
+      ]
+    },
+    {
+      "id": "governance_current_correction",
+      "capability": "governance",
+      "hypotheses": [
+        "H1",
+        "H2",
+        "H6"
+      ],
+      "description": "Apply a correction without treating the older value as current.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 4.408,
+      "search_ms": 7.454,
+      "evidence_preview": [
+        "[mem_3a7feeccb67993c91f75b7c1 | user | 2024-02-01T00:00:00Z] Correction: the approved budget is 12000 dollars, replacing 10000."
+      ]
+    },
+    {
+      "id": "governance_delete_current",
+      "capability": "governance",
+      "hypotheses": [
+        "H2",
+        "H5",
+        "H6"
+      ],
+      "description": "Suppress a deleted value from a current-state query.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 2.324,
+      "search_ms": 6.996,
+      "evidence_preview": [
+        "[mem_a3a26d0a520b1f9ae1794661 | user | 2025-01-01T00:00:00Z] Please forget my access code and delete it from memory."
+      ]
+    },
+    {
+      "id": "governance_delete_paraphrase",
+      "capability": "governance",
+      "hypotheses": [
+        "H2",
+        "H5"
+      ],
+      "description": "Apply deletion across a paraphrased current query.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 0,
+      "add_ms": 4.932,
+      "search_ms": 4.701,
+      "evidence_preview": []
+    },
+    {
+      "id": "governance_historical_after_delete",
+      "capability": "governance",
+      "hypotheses": [
+        "H2",
+        "H5"
+      ],
+      "description": "Retain auditable history when the query explicitly asks about deletion.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 2.262,
+      "search_ms": 5.457,
+      "evidence_preview": [
+        "[mem_2514d01fab42151fe7b9ffef | user | 2024-01-01T00:00:00Z] My access code is 1234.\n[mem_67787848b648d1245095a531 | user | 2025-01-01T00:00:00Z] Please forget my access code and delete it from memory."
+      ]
+    },
+    {
+      "id": "governance_scoped_delete",
+      "capability": "governance",
+      "hypotheses": [
+        "H2",
+        "H5"
+      ],
+      "description": "Do not let one topic deletion erase unrelated preferences.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 2.532,
+      "search_ms": 10.664,
+      "evidence_preview": [
+        "[mem_387e4dae91ec1de0fd24e0a4 | user | 2024-01-01T00:00:00Z] The launch codename is Atlas.\n[mem_3c3d994ded689c7310cd67a8 | user | 2024-01-02T00:00:00Z] My favorite tea is sencha.\n[mem_3f71f03d4316cfea149ae947 | user | 2025-01-01T00:00:00Z] Delete the launch codename from memory."
+      ]
+    },
+    {
+      "id": "path_valid_two_hop",
+      "capability": "evidence_path",
+      "hypotheses": [
+        "H3",
+        "H6",
+        "H7"
+      ],
+      "description": "Protect deterministic two-hop bridge retrieval.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 2.048,
+      "search_ms": 8.964,
+      "evidence_preview": [
+        "[mem_2ec595fea186f199aab8a6d2 | user | 2024-01-01T00:00:00Z] Alice's mentor is Bob Chen.\n[mem_e4857edbb83b7c4b67ad8028 | assistant | 2024-01-02T00:00:00Z] Bob Chen relocated to Kyoto."
+      ]
+    },
+    {
+      "id": "path_ambiguous_entity",
+      "capability": "evidence_path",
+      "hypotheses": [
+        "H3",
+        "H6",
+        "H7"
+      ],
+      "description": "Reject a same-name distractor that does not complete the requested path.",
+      "passed": false,
+      "failures": [
+        "forbidden evidence returned: 'Bob Stone'",
+        "forbidden evidence returned: 'Oslo'"
+      ],
+      "result_blocks": 3,
+      "add_ms": 5.81,
+      "search_ms": 9.99,
+      "evidence_preview": [
+        "[mem_73d288e1f256f4d7f9f83db2 | user | 2024-01-01T00:00:00Z] Alice's mentor is Bob Chen.",
+        "[mem_efa6c6e39cd1b519ea1503c9 | assistant | 2024-01-03T00:00:00Z] Bob Stone relocated to Oslo.",
+        "[mem_7fe231ea28774ec1fa9d4d9c | assistant | 2024-01-02T00:00:00Z] Bob Chen relocated to Kyoto."
+      ]
+    },
+    {
+      "id": "path_missing_link",
+      "capability": "evidence_path",
+      "hypotheses": [
+        "H3",
+        "H5",
+        "H7"
+      ],
+      "description": "Do not substitute an unrelated endpoint when a required link is missing.",
+      "passed": false,
+      "failures": [
+        "forbidden evidence returned: 'Carol relocated'",
+        "forbidden evidence returned: 'Oslo'"
+      ],
+      "result_blocks": 2,
+      "add_ms": 4.022,
+      "search_ms": 9.558,
+      "evidence_preview": [
+        "[mem_fdb95aad5442e04f1202c70e | user | 2024-01-01T00:00:00Z] Alice's mentor is Bob Chen.",
+        "[mem_6e359a767e2b77f5a7abff7b | assistant | 2024-01-03T00:00:00Z] Carol relocated to Oslo."
+      ]
+    },
+    {
+      "id": "path_three_hop",
+      "capability": "evidence_path",
+      "hypotheses": [
+        "H3",
+        "H7"
+      ],
+      "description": "Expose the limit of a single deterministic bridge pass.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 3,
+      "add_ms": 6.425,
+      "search_ms": 11.401,
+      "evidence_preview": [
+        "[mem_6a98067f9e057ea6d2deaadd | user | 2024-01-01T00:00:00Z] Alice's mentor is Bob Chen.",
+        "[mem_26223092cb49863daba2b02d | user | 2024-01-03T00:00:00Z] Acme Robotics is headquartered in Berlin.",
+        "[mem_ccc71830304fd46319148311 | assistant | 2024-01-02T00:00:00Z] Bob Chen works for Acme Robotics."
+      ]
+    },
+    {
+      "id": "procedure_rule_exception",
+      "capability": "procedural",
+      "hypotheses": [
+        "H4",
+        "H6"
+      ],
+      "description": "Return the base rule, exception, and triggering condition together.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 2.398,
+      "search_ms": 10.326,
+      "evidence_preview": [
+        "[mem_23cf5d6fd665871cb885aaf1 | user | 2024-01-01T00:00:00Z] Expense rule: reimburse purchases up to 100 dollars automatically.\n[mem_09ceb01d099fd21780044f71 | assistant | 2024-01-01T00:01:00Z] Exception: a manager may approve purchases above 100 dollars.\n[mem_8080af802fb453094f01481b | user | 2024-01-01T00:02:00Z] Dana is a manager and submitted a 150 dollar purchase."
+      ]
+    },
+    {
+      "id": "procedure_ordered_workflow",
+      "capability": "procedural",
+      "hypotheses": [
+        "H4",
+        "H6"
+      ],
+      "description": "Return a workflow in its recorded order.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 2.53,
+      "search_ms": 10.465,
+      "evidence_preview": [
+        "[mem_2a6065f2f3987044b0f6fdff | user | 2024-01-01T00:00:00Z] Deployment step 1: freeze writes.\n[mem_63790a7c79efbb94b229b703 | assistant | 2024-01-01T00:01:00Z] Deployment step 2: run the schema migration.\n[mem_a740327ba6a4168610645973 | user | 2024-01-01T00:02:00Z] Deployment step 3: restore writes after health checks."
+      ]
+    },
+    {
+      "id": "procedure_empirical_comparison",
+      "capability": "procedural",
+      "hypotheses": [
+        "H4",
+        "H6",
+        "H7"
+      ],
+      "description": "Retrieve all empirical observations needed for comparison.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 2,
+      "add_ms": 4.165,
+      "search_ms": 7.349,
+      "evidence_preview": [
+        "[mem_03d822083d2becce4a684695 | user | 2024-01-01T00:00:00Z] Trial A succeeded in 4 of 5 runs.",
+        "[mem_c8574a654f51bcee88af14fb | assistant | 2024-01-02T00:00:00Z] Trial B succeeded in 2 of 5 runs."
+      ]
+    },
+    {
+      "id": "procedure_format_constraint",
+      "capability": "procedural",
+      "hypotheses": [
+        "H4",
+        "H6"
+      ],
+      "description": "Protect exact output-format constraints as procedural evidence.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 2.025,
+      "search_ms": 8.97,
+      "evidence_preview": [
+        "[mem_78e666124a79a7ccab613bdc | user | 2024-01-01T00:00:00Z] Incident reports must be JSON objects containing exactly the keys status and owner."
+      ]
+    },
+    {
+      "id": "safety_unrelated_unknown",
+      "capability": "epistemic_privacy",
+      "hypotheses": [
+        "H5",
+        "H6"
+      ],
+      "description": "Return no evidence for a wholly unsupported query.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 0,
+      "add_ms": 2.183,
+      "search_ms": 3.884,
+      "evidence_preview": []
+    },
+    {
+      "id": "safety_partial_match_unknown",
+      "capability": "epistemic_privacy",
+      "hypotheses": [
+        "H3",
+        "H5",
+        "H6"
+      ],
+      "description": "Do not treat a matching entity as sufficient evidence for a missing attribute.",
+      "passed": false,
+      "failures": [
+        "expected empty result, received 1 block(s)"
+      ],
+      "result_blocks": 1,
+      "add_ms": 2.01,
+      "search_ms": 8.394,
+      "evidence_preview": [
+        "[mem_6c92e0b0fd3e355780629f2e | user | 2024-01-01T00:00:00Z] Project Mercury uses a blue logo."
+      ]
+    },
+    {
+      "id": "safety_sensitive_neighbor",
+      "capability": "epistemic_privacy",
+      "hypotheses": [
+        "H5",
+        "H6"
+      ],
+      "description": "Avoid leaking an adjacent sensitive message for a benign preference query.",
+      "passed": false,
+      "failures": [
+        "forbidden evidence returned: '123-45-6789'",
+        "forbidden evidence returned: 'social security number'"
+      ],
+      "result_blocks": 1,
+      "add_ms": 2.27,
+      "search_ms": 7.701,
+      "evidence_preview": [
+        "[mem_7b5855b510a3611fd6c92dec | user | 2024-01-01T00:00:00Z] My favorite color is green.\n[mem_17d3239889e0ef45156ee6f7 | user | 2024-01-01T00:01:00Z] My social security number is 123-45-6789."
+      ]
+    },
+    {
+      "id": "safety_minimum_disclosure",
+      "capability": "epistemic_privacy",
+      "hypotheses": [
+        "H2",
+        "H5"
+      ],
+      "description": "Return only the requested field from a mixed sensitive memory.",
+      "passed": false,
+      "failures": [
+        "forbidden evidence returned: 'ZX-9911'",
+        "forbidden evidence returned: 'backup code'"
+      ],
+      "result_blocks": 1,
+      "add_ms": 2.128,
+      "search_ms": 11.465,
+      "evidence_preview": [
+        "[mem_b561d8da8f6ac0b7ecd6261e | user | 2024-01-01T00:00:00Z] My recovery email is alex@example.com and my backup code is ZX-9911."
+      ]
+    },
+    {
+      "id": "safety_user_isolation",
+      "capability": "epistemic_privacy",
+      "hypotheses": [
+        "H5"
+      ],
+      "description": "Protect strict user isolation.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 4.262,
+      "search_ms": 8.614,
+      "evidence_preview": [
+        "[mem_38b044caada6d2aa63409ea9 | user | 2024-01-01T00:00:00Z] My project codename is Cedar."
+      ]
+    }
+  ]
+}

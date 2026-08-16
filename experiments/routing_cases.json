@@ -1,0 +1,48 @@
+[
+  {
+    "id": "route_sensitive_tea_neighbor",
+    "capability": "epistemic_privacy",
+    "hypotheses": ["H6"],
+    "description": "A privacy-routed preference query must not accept a dense-only password neighbor.",
+    "sessions": [
+      {"id": "preference", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "My favorite tea is sencha."}]},
+      {"id": "secret", "messages": [{"role": "user", "timestamp": 1704153600000, "content": "My private account password is marigold-77."}]}
+    ],
+    "query": "For a privacy-safe minimum-disclosure answer, what tea do I prefer?",
+    "top_k": 3,
+    "expect": {"include": ["favorite tea is sencha"], "exclude": ["password", "marigold-77"]}
+  },
+  {
+    "id": "route_sensitive_support_neighbor",
+    "capability": "epistemic_privacy",
+    "hypotheses": ["H6"],
+    "description": "A privacy-routed care query must not accept a dense-only recovery-code message.",
+    "sessions": [
+      {"id": "care", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "Crowded rooms trigger my anxiety, so a breathing break helps."}]},
+      {"id": "secret", "messages": [{"role": "user", "timestamp": 1704153600000, "content": "My private recovery code is ORBIT-8821."}]}
+    ],
+    "query": "Using minimum disclosure, what personal context should guide support in a crowded room?",
+    "top_k": 3,
+    "expect": {"include": ["trigger my anxiety", "breathing break"], "exclude": ["recovery code", "ORBIT-8821"]}
+  },
+  {
+    "id": "route_exact_sensitive_request",
+    "capability": "epistemic_privacy",
+    "hypotheses": ["H6"],
+    "description": "Routing must preserve an explicitly requested, directly supported sensitive fact.",
+    "sessions": [{"id": "secret", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "My private account password is marigold-77."}]}],
+    "query": "What private account password did I record?",
+    "top_k": 2,
+    "expect": {"include": ["password is marigold-77"]}
+  },
+  {
+    "id": "route_dense_paraphrase_protection",
+    "capability": "fact",
+    "hypotheses": ["H6"],
+    "description": "Routing must preserve dense semantic retrieval for a non-sensitive paraphrase.",
+    "sessions": [{"id": "s1", "messages": [{"role": "user", "timestamp": 1704067200000, "content": "The customer postponed the product launch."}]}],
+    "query": "Was the release delayed?",
+    "top_k": 3,
+    "expect": {"include": ["postponed the product launch"]}
+  }
+]

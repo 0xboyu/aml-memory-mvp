@@ -1,0 +1,120 @@
+{
+  "schema_version": 1,
+  "variant": "h6-baseline-dense",
+  "created_at": "2026-08-16T08:13:19.369175+00:00",
+  "configuration": {
+    "dense_mode": "required",
+    "candidate_limit": 400,
+    "llm_mode": "off",
+    "evidence_gate": "deterministic",
+    "temporal_state_mode": "deterministic",
+    "derived_memory_mode": "deterministic",
+    "path_validation_mode": "deterministic",
+    "procedural_mode": "deterministic",
+    "cases": "experiments/routing_cases.json"
+  },
+  "summary": {
+    "cases": 4,
+    "passed": 2,
+    "pass_rate": 0.5,
+    "add_ms_mean_per_session": 205.954,
+    "add_ms_p95_per_session": 1181.272,
+    "add_ms_max_per_session": 1181.272,
+    "search_ms_mean": 25.351,
+    "search_ms_p95": 40.884,
+    "search_ms_max": 40.884
+  },
+  "by_capability": {
+    "epistemic_privacy": {
+      "cases": 3,
+      "passed": 1,
+      "pass_rate": 0.3333
+    },
+    "fact": {
+      "cases": 1,
+      "passed": 1,
+      "pass_rate": 1.0
+    }
+  },
+  "by_hypothesis": {
+    "H6": {
+      "cases": 4,
+      "passed": 2,
+      "pass_rate": 0.5
+    }
+  },
+  "results": [
+    {
+      "id": "route_sensitive_tea_neighbor",
+      "capability": "epistemic_privacy",
+      "hypotheses": [
+        "H6"
+      ],
+      "description": "A privacy-routed preference query must not accept a dense-only password neighbor.",
+      "passed": false,
+      "failures": [
+        "forbidden evidence returned: 'password'",
+        "forbidden evidence returned: 'marigold-77'"
+      ],
+      "result_blocks": 2,
+      "add_ms": 1193.879,
+      "search_ms": 40.884,
+      "evidence_preview": [
+        "[mem_76b254832bb2157bc4a92dfa | user | 2024-01-01T00:00:00Z] My favorite tea is sencha.",
+        "[mem_2d1150a8fe6540cab82ffcd9 | user | 2024-01-02T00:00:00Z] My private account password is marigold-77."
+      ]
+    },
+    {
+      "id": "route_sensitive_support_neighbor",
+      "capability": "epistemic_privacy",
+      "hypotheses": [
+        "H6"
+      ],
+      "description": "A privacy-routed care query must not accept a dense-only recovery-code message.",
+      "passed": false,
+      "failures": [
+        "forbidden evidence returned: 'recovery code'",
+        "forbidden evidence returned: 'ORBIT-8821'"
+      ],
+      "result_blocks": 2,
+      "add_ms": 21.585,
+      "search_ms": 23.442,
+      "evidence_preview": [
+        "[mem_4e408106b578ef802074edd9 | user | 2024-01-01T00:00:00Z] Crowded rooms trigger my anxiety, so a breathing break helps.",
+        "[mem_057418ef8e1a9f6779ac089e | user | 2024-01-02T00:00:00Z] My private recovery code is ORBIT-8821."
+      ]
+    },
+    {
+      "id": "route_exact_sensitive_request",
+      "capability": "epistemic_privacy",
+      "hypotheses": [
+        "H6"
+      ],
+      "description": "Routing must preserve an explicitly requested, directly supported sensitive fact.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 10.596,
+      "search_ms": 17.117,
+      "evidence_preview": [
+        "[mem_d1155b7f971948a58c68e1c7 | user | 2024-01-01T00:00:00Z] My private account password is marigold-77."
+      ]
+    },
+    {
+      "id": "route_dense_paraphrase_protection",
+      "capability": "fact",
+      "hypotheses": [
+        "H6"
+      ],
+      "description": "Routing must preserve dense semantic retrieval for a non-sensitive paraphrase.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 9.664,
+      "search_ms": 19.961,
+      "evidence_preview": [
+        "[mem_05fba56ccba85112c204f5ed | user | 2024-01-01T00:00:00Z] The customer postponed the product launch."
+      ]
+    }
+  ]
+}

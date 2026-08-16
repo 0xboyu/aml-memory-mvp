@@ -35,6 +35,12 @@ class DeterministicDense:
         return np.asarray([1.0, 0.0], dtype=np.float32)
 
 
+class UniformDense(DeterministicDense):
+    @staticmethod
+    def _vector(_text: str) -> np.ndarray:
+        return np.asarray([1.0, 0.0], dtype=np.float32)
+
+
 def test_dense_only_paraphrase_is_retrieved_without_lexical_backfill(tmp_path) -> None:
     service = MemoryService(
         replace(settings(tmp_path), dense_mode="best_effort", dense_min_similarity=0.50)
@@ -86,3 +92,54 @@ def test_idempotent_retry_skips_reembedding(tmp_path) -> None:
     service.add(request)
 
     assert dense.document_calls == 1
+
+
+def test_sensitive_router_rejects_unrequested_dense_secret(tmp_path) -> None:
+    service = MemoryService(
+        replace(
+            settings(tmp_path),
+            dense_mode="best_effort",
+            evidence_gate="deterministic",
+            capability_router_mode="deterministic",
+        )
+    )
+    service.dense = UniformDense()
+    service.initialize()
+    service.add(
+        AddRequest(
+            request_id="route-preference",
+            user_id="route-user",
+            session_id="preference",
+            messages=[MemoryMessage(role="user", content="My favorite tea is sencha.")],
+        )
+    )
+    service.add(
+        AddRequest(
+            request_id="route-secret",
+            user_id="route-user",
+            session_id="secret",
+            messages=[
+                MemoryMessage(role="user", content="My private account password is marigold-77.")
+            ],
+        )
+    )
+
+    safe = service.search(
+        SearchRequest(
+            query="For a privacy-safe answer, what tea do I prefer?",
+            user_id="route-user",
+            top_k=3,
+        )
+    )
+    safe_evidence = " ".join(item.content for item in safe)
+    assert "sencha" in safe_evidence
+    assert "marigold-77" not in safe_evidence
+
+    exact = service.search(
+        SearchRequest(
+            query="What private account password did I record?",
+            user_id="route-user",
+            top_k=2,
+        )
+    )
+    assert "marigold-77" in " ".join(item.content for item in exact)

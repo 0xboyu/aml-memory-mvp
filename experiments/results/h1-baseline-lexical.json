@@ -1,0 +1,235 @@
+{
+  "schema_version": 1,
+  "variant": "h1-baseline-h5c-lexical",
+  "created_at": "2026-08-16T07:46:13.086717+00:00",
+  "configuration": {
+    "dense_mode": "off",
+    "candidate_limit": 400,
+    "llm_mode": "off",
+    "evidence_gate": "deterministic",
+    "cases": "experiments/temporal_state_cases.json"
+  },
+  "summary": {
+    "cases": 10,
+    "passed": 4,
+    "pass_rate": 0.4,
+    "add_ms_mean_per_session": 2.194,
+    "add_ms_p95_per_session": 2.571,
+    "add_ms_max_per_session": 2.855,
+    "search_ms_mean": 12.121,
+    "search_ms_p95": 25.923,
+    "search_ms_max": 25.923
+  },
+  "by_capability": {
+    "governance": {
+      "cases": 4,
+      "passed": 1,
+      "pass_rate": 0.25
+    },
+    "temporal": {
+      "cases": 6,
+      "passed": 3,
+      "pass_rate": 0.5
+    }
+  },
+  "by_hypothesis": {
+    "H1": {
+      "cases": 10,
+      "passed": 4,
+      "pass_rate": 0.4
+    },
+    "H2": {
+      "cases": 4,
+      "passed": 1,
+      "pass_rate": 0.25
+    }
+  },
+  "results": [
+    {
+      "id": "temporal_cross_session_sequence",
+      "capability": "temporal",
+      "hypotheses": [
+        "H1"
+      ],
+      "description": "Chronologically order evidence selected from different sessions.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 2,
+      "add_ms": 4.603,
+      "search_ms": 25.923,
+      "evidence_preview": [
+        "[mem_76b254832bb2157bc4a92dfa | user | 2024-01-01T00:00:00Z] The team signed the Harbor lease.",
+        "[mem_2d1150a8fe6540cab82ffcd9 | user | 2024-02-01T00:00:00Z] The team moved into the Harbor office."
+      ]
+    },
+    {
+      "id": "temporal_three_session_sequence",
+      "capability": "temporal",
+      "hypotheses": [
+        "H1"
+      ],
+      "description": "Chronologically order a three-stage trajectory across sessions.",
+      "passed": false,
+      "failures": [
+        "ordered evidence missing: 'resigned from my old role'"
+      ],
+      "result_blocks": 3,
+      "add_ms": 6.391,
+      "search_ms": 8.143,
+      "evidence_preview": [
+        "[mem_7c89c4026460a8f435869148 | user | 2024-04-01T00:00:00Z] I started the Northstar job.",
+        "[mem_057418ef8e1a9f6779ac089e | user | 2024-02-01T00:00:00Z] I resigned from my old role before joining Northstar.",
+        "[mem_4e408106b578ef802074edd9 | user | 2024-01-01T00:00:00Z] I accepted the Northstar offer."
+      ]
+    },
+    {
+      "id": "temporal_effective_date_over_ingest_time",
+      "capability": "temporal",
+      "hypotheses": [
+        "H1"
+      ],
+      "description": "Use explicit effective dates when ingestion order is misleading.",
+      "passed": false,
+      "failures": [
+        "top-1 missing: 'June 1, 2024'",
+        "top-1 missing: 'Seattle'",
+        "top-1 contains forbidden evidence: 'Boston'"
+      ],
+      "result_blocks": 1,
+      "add_ms": 4.137,
+      "search_ms": 10.797,
+      "evidence_preview": [
+        "[mem_d1155b7f971948a58c68e1c7 | user | 2025-02-01T00:00:00Z] Effective March 1, 2024, my Atlas office was in Boston."
+      ]
+    },
+    {
+      "id": "temporal_historical_effective_state",
+      "capability": "temporal",
+      "hypotheses": [
+        "H1"
+      ],
+      "description": "Resolve state at a requested historical point using effective dates.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 4.347,
+      "search_ms": 11.006,
+      "evidence_preview": [
+        "[mem_05fba56ccba85112c204f5ed | user | 2025-02-01T00:00:00Z] Effective March 1, 2024, my Atlas office was in Boston."
+      ]
+    },
+    {
+      "id": "temporal_four_stage_sequence",
+      "capability": "temporal",
+      "hypotheses": [
+        "H1"
+      ],
+      "description": "Recover an event lifecycle in source chronology rather than relevance order.",
+      "passed": false,
+      "failures": [
+        "ordered evidence missing: 'migration resumed'"
+      ],
+      "result_blocks": 4,
+      "add_ms": 8.42,
+      "search_ms": 9.522,
+      "evidence_preview": [
+        "[mem_61fe2ebb8863567dc7160092 | assistant | 2024-01-10T00:00:00Z] The Delta migration started.",
+        "[mem_a07a8369974b92a826c2c212 | assistant | 2024-01-13T00:00:00Z] The Delta migration resumed.",
+        "[mem_dce8d60ad0926751e7d20b1c | assistant | 2024-01-15T00:00:00Z] The Delta migration finished."
+      ]
+    },
+    {
+      "id": "temporal_undated_update_fallback",
+      "capability": "temporal",
+      "hypotheses": [
+        "H1"
+      ],
+      "description": "Preserve ingestion/source-time fallback when no explicit event date exists.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 4.264,
+      "search_ms": 10.149,
+      "evidence_preview": [
+        "[mem_e2fe981442ab7ca4eabd4284 | user | 2024-02-01T00:00:00Z] Update: my Orion status is now active."
+      ]
+    },
+    {
+      "id": "governance_retroactive_correction",
+      "capability": "governance",
+      "hypotheses": [
+        "H1",
+        "H2"
+      ],
+      "description": "Apply a correction according to its explicit effective date.",
+      "passed": true,
+      "failures": [],
+      "result_blocks": 1,
+      "add_ms": 4.655,
+      "search_ms": 15.682,
+      "evidence_preview": [
+        "[mem_8363cba5effc7846259d9377 | user | 2024-08-10T00:00:00Z] Correction effective July 1, 2024: the approved Nova budget is 12000 dollars, replacing 10000."
+      ]
+    },
+    {
+      "id": "governance_future_state_not_current",
+      "capability": "governance",
+      "hypotheses": [
+        "H1",
+        "H2"
+      ],
+      "description": "Do not treat a future-effective plan as the state at an earlier requested date.",
+      "passed": false,
+      "failures": [
+        "top-1 missing: 'currently in Lisbon'",
+        "top-1 contains forbidden evidence: 'Oslo'"
+      ],
+      "result_blocks": 1,
+      "add_ms": 4.426,
+      "search_ms": 8.546,
+      "evidence_preview": [
+        "[mem_ff36cd4d59dc9a12ffa5e2e7 | user | 2025-12-02T00:00:00Z] Starting January 1, 2027, my Vega office will be in Oslo."
+      ]
+    },
+    {
+      "id": "governance_unrelated_update_isolation",
+      "capability": "governance",
+      "hypotheses": [
+        "H1",
+        "H2"
+      ],
+      "description": "Do not supersede a different attribute for the same entity.",
+      "passed": false,
+      "failures": [
+        "top-1 missing: 'office is in Zurich'",
+        "top-1 contains forbidden evidence: 'logo color'"
+      ],
+      "result_blocks": 1,
+      "add_ms": 5.002,
+      "search_ms": 11.048,
+      "evidence_preview": [
+        "[mem_9a106e784f58d9a09dd3cdb8 | user | 2025-01-01T00:00:00Z] Update: the Cedar logo color is now amber."
+      ]
+    },
+    {
+      "id": "governance_trajectory_audit",
+      "capability": "governance",
+      "hypotheses": [
+        "H1",
+        "H2"
+      ],
+      "description": "Retain both superseded and current raw evidence for an explicit trajectory query.",
+      "passed": false,
+      "failures": [
+        "ordered evidence missing: 'launch in July instead of May'"
+      ],
+      "result_blocks": 2,
+      "add_ms": 4.226,
+      "search_ms": 10.392,
+      "evidence_preview": [
+        "[mem_1146d612d7b8d7b0445de3b2 | user | 2024-02-01T00:00:00Z] I changed the Quill plan to launch in July instead of May.",
+        "[mem_e7491205b698b01993519c08 | user | 2024-01-01T00:00:00Z] My Quill plan was to launch in May."
+      ]
+    }
+  ]
+}

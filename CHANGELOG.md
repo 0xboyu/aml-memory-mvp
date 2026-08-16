@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 — capability-aware research candidate
+
+- Added a frozen, machine-readable registry and paired diagnostic harness for seven capability hypotheses.
+- Added opt-in temporal/state views, raw-linked atomic facts, evidence-path validation, procedural evidence packages, deterministic evidence gates, and bounded active search.
+- Added a capability-aware sensitive router that blocks unrequested concrete secret categories while preserving explicit retrieval and dense paraphrase utility.
+- Kept only the capability router enabled by default after same-file public LoCoMo regression; every other research primitive defaults to `off`.
+- Recorded rejected and scoped designs, including the over-refusing H5a gate and the globally harmful all-features composition.
+- Preserved the `v0.3.0` tag and `codex/v0.4` branch as immutable historical baselines.
+
 ## 0.4.0 — hybrid lifecycle-aware candidate
 
 - Added local CPU BGE-small embeddings persisted in SQLite, with a failure-safe lexical fallback.

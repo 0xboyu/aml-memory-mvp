@@ -3,13 +3,19 @@ from app.text import (
     contains_deletion_marker,
     contains_update_marker,
     coverage_score,
+    entity_phrases,
     exact_anchor_score,
     fts_query,
     fts_group_query,
     informative_terms,
+    is_trajectory_query,
+    normalized_temporal_millis,
+    procedure_step_number,
+    question_attribute_terms,
     lexical_terms,
     retrieval_terms,
     semantic_terms,
+    sensitive_categories,
     temporal_intent,
 )
 
@@ -65,3 +71,43 @@ def test_bridge_terms_extract_new_entity_without_reusing_query_entity() -> None:
     terms = bridge_terms(["Alice's mentor is Bob."], excluded={"alice", "mentor"})
     assert "bob" in terms
     assert "alice" not in terms
+
+
+def test_question_attribute_terms_are_conservative() -> None:
+    assert question_attribute_terms("What is Project Mercury's launch date?") == {"date"}
+    assert question_attribute_terms("What is my recovery email? Return only evidence.") == {"email"}
+    assert question_attribute_terms("What happened after the office move?") == set()
+    assert question_attribute_terms("How did my plan change over time?") == set()
+
+
+def test_calendar_references_normalize_without_guessing() -> None:
+    assert normalized_temporal_millis("Effective March 1, 2024") == 1709251200000
+    assert normalized_temporal_millis("as of April 2024") == 1711929600000
+    assert normalized_temporal_millis("on 2024-06-15") == 1718409600000
+    assert normalized_temporal_millis("sometime soon") is None
+
+
+def test_trajectory_queries_include_change_over_time() -> None:
+    assert is_trajectory_query("What happened in sequence?")
+    assert is_trajectory_query("How did my plan change over time?")
+    assert not is_trajectory_query("What is my current plan?")
+
+
+def test_entity_phrases_preserve_explicit_multiword_edges() -> None:
+    assert entity_phrases("Where did Alice's mentor relocate?") == {"alice"}
+    assert entity_phrases("Alice's mentor is Bob Chen.") == {"alice", "bob chen"}
+    assert entity_phrases("Bob Chen works for Acme Robotics.") == {
+        "bob chen", "acme robotics",
+    }
+
+
+def test_procedure_step_number_is_explicit_only() -> None:
+    assert procedure_step_number("Orion deployment step 3: restore writes.") == 3
+    assert procedure_step_number("The second phase validates health.") == 2
+    assert procedure_step_number("Run the migration later.") is None
+
+
+def test_sensitive_categories_ignore_generic_privacy_language() -> None:
+    assert sensitive_categories("Return a privacy-safe answer") == set()
+    assert sensitive_categories("What is my private account password?") == {"password"}
+    assert sensitive_categories("My recovery code is ORBIT-8821") == {"recovery_code"}
