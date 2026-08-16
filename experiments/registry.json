@@ -157,7 +157,7 @@
           "experiments/results/h4-baseline-dense.json"
         ]
       },
-      "next_trial": {
+      "completed_trial": {
         "id": "H4a",
         "implementation_plan": "Build a query-local procedural package only for rule/workflow/empirical modes. Package membership is raw-memory-backed: if the query names an explicit entity and at least one candidate shares it, reject candidates containing only different explicit entities; otherwise fall back. Render workflow packages by explicit step number when present, while preserving score order for unnumbered evidence.",
         "ablation_plan": "Compare package-scope filtering alone, step-order rendering alone, and their combination. Each retained component must independently improve its intended frozen case and preserve the cross-session completeness control plus original fact/procedural cases.",
@@ -165,9 +165,19 @@
       },
       "supplemental_baseline_result": "With H1/H2/H3/H5 retained and H4 absent, lexical and dense both passed 1/4. Cross-session completeness passed; both failed named-policy scope, step-number chronology, and named-workflow scope.",
       "keep_rule": "Keep only if at least one currently failing procedural case improves with no procedural regression and output remains within the existing context budget.",
-      "status": "preregistered",
-      "result": null,
-      "decision": null
+      "reports": [
+        "experiments/results/h4-scope-lexical.json",
+        "experiments/results/h4-ordering-lexical.json",
+        "experiments/results/h4-combined-lexical.json",
+        "experiments/results/h4-combined-dense.json",
+        "experiments/results/h4-combined-original-lexical.json",
+        "experiments/results/h4-combined-original-dense.json"
+      ],
+      "ablation_result": "Package scope alone improved the supplement from 1/4 to 3/4 by rejecting named-policy and named-workflow distractors while preserving the cross-session control. Ordering alone improved 1/4 to 2/4 by repairing explicit step order. The combination reached 4/4 in lexical and dense. A first scope run dropped a 'For Lumen' row because the entity extractor retained the preposition; adding common leading prepositions to the deterministic parser restored the preregistered completeness control before final results.",
+      "result": "Combined H4a preserved all original fact and procedural results and overall 28/29 in both retrieval configurations. Supplemental procedural improved from 1/4 to 4/4. Supplemental Search p95 changed from 37.071 to 37.923 ms lexical and 45.057 to 45.373 ms dense; original p95 was 22.152 ms lexical and 32.511 ms dense, within 2.0x. Output never exceeded top_k.",
+      "complexity": "No schema, dependency, model, or external call. Relative to the H4 baseline: config +7, service +55/-1, text +14/-2, harness +7. Scope activates only when a query entity occurs in at least two candidate raw rows; otherwise it falls back. Step order activates only for explicit step/stage/phase numbers or ordinal markers.",
+      "decision": "keep named procedural package scope and explicit step ordering; do not claim semantic rule execution beyond evidence packaging",
+      "status": "supported_with_scope"
     },
     {
       "id": "H5",

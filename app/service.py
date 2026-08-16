@@ -29,6 +29,7 @@ from .text import (
     is_trajectory_query,
     normalize_text,
     normalized_temporal_millis,
+    procedure_step_number,
     query_modes,
     question_attribute_terms,
     retrieval_terms,
@@ -345,6 +346,27 @@ class MemoryService:
                 changed = True
         return visited
 
+    @staticmethod
+    def _procedural_package_ids(query: str, states: list[CandidateState]) -> set[str]:
+        query_entities = entity_phrases(query)
+        if not query_entities:
+            return set()
+        entities_by_id = {
+            state.row.id: entity_phrases(state.row.content) for state in states
+        }
+        anchors = {
+            entity
+            for entity in query_entities
+            if sum(entity in entities for entities in entities_by_id.values()) >= 2
+        }
+        if not anchors:
+            return set()
+        return {
+            memory_id
+            for memory_id, entities in entities_by_id.items()
+            if anchors & entities
+        }
+
     def _collect_candidates(
         self,
         request: SearchRequest,
@@ -523,6 +545,19 @@ class MemoryService:
                     state.derived_terms.update(
                         informative_terms(f"{fact.text} {fact.search_text}", limit=256)
                     )
+
+        procedural_query = bool(modes & {"rule", "workflow", "empirical"})
+        if (
+            procedural_query
+            and self.settings.procedural_mode in {"scope", "deterministic"}
+        ):
+            package_ids = self._procedural_package_ids(request.query, filtered)
+            if package_ids and len(package_ids) < len(filtered):
+                filtered = [state for state in filtered if state.row.id in package_ids]
+                derived_facts = [
+                    fact for fact in derived_facts if fact.memory.id in package_ids
+                ]
+                modes.add("procedural_package")
 
         path_query = (
             "multihop" in modes
@@ -839,7 +874,19 @@ class MemoryService:
         chronological_query = chronology_enabled and is_trajectory_query(request.query)
         if chronological_query:
             selected = sorted(selected, key=lambda item: self._effective_at(item[1]))
-        if projections or "validated_path" in modes:
+        procedural_ordering = (
+            self.settings.procedural_mode in {"ordering", "deterministic"}
+            and any(procedure_step_number(row.content) is not None for _, row in selected)
+        )
+        if procedural_ordering:
+            selected = sorted(
+                selected,
+                key=lambda item: (
+                    procedure_step_number(item[1].content) is None,
+                    procedure_step_number(item[1].content) or 0,
+                ),
+            )
+        if projections or modes & {"validated_path", "procedural_package"}:
             radius = 0
         elif (
             self.settings.evidence_gate in {"disclosure", "deterministic"}
@@ -918,6 +965,13 @@ class MemoryService:
             ]
             if chronological_query:
                 rows.sort(key=self._effective_at)
+            if procedural_ordering:
+                rows.sort(
+                    key=lambda row: (
+                        procedure_step_number(row.content) is None,
+                        procedure_step_number(row.content) or 0,
+                    )
+                )
             if not rows:
                 rows = [interval.anchor]
             lines: list[str] = []

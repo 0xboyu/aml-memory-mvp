@@ -182,8 +182,9 @@ def is_trajectory_query(value: str) -> bool:
 def entity_phrases(value: str) -> set[str]:
     """Extract explicit capitalized entity phrases without inferring aliases."""
     ignored = {
-        "correction", "effective", "give", "how", "in", "my", "return", "starting",
-        "the", "update", "what", "when", "where", "which", "who",
+        "apply", "correction", "effective", "execute", "for", "from", "give", "how",
+        "in", "my", "return", "starting", "the", "to", "under", "update", "what", "when", "where",
+        "which", "who",
     }
     entities: set[str] = set()
     for match in ENTITY_PHRASE_RE.finditer(value):
@@ -194,6 +195,17 @@ def entity_phrases(value: str) -> set[str]:
         if normalized and normalized not in ignored:
             entities.add(normalized)
     return entities
+
+
+def procedure_step_number(value: str) -> int | None:
+    normalized = normalize_text(value)
+    match = re.search(r"\b(?:step|stage|phase)\s*#?\s*(\d{1,3})\b", normalized)
+    if match:
+        return int(match.group(1))
+    for number, marker in enumerate(("first", "second", "third", "fourth", "fifth"), start=1):
+        if re.search(rf"\b{marker}\s+(?:step|stage|phase)\b", normalized):
+            return number
+    return None
 
 
 def _stem_english(token: str) -> set[str]:

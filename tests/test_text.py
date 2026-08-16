@@ -10,6 +10,7 @@ from app.text import (
     informative_terms,
     is_trajectory_query,
     normalized_temporal_millis,
+    procedure_step_number,
     question_attribute_terms,
     lexical_terms,
     retrieval_terms,
@@ -97,3 +98,9 @@ def test_entity_phrases_preserve_explicit_multiword_edges() -> None:
     assert entity_phrases("Bob Chen works for Acme Robotics.") == {
         "bob chen", "acme robotics",
     }
+
+
+def test_procedure_step_number_is_explicit_only() -> None:
+    assert procedure_step_number("Orion deployment step 3: restore writes.") == 3
+    assert procedure_step_number("The second phase validates health.") == 2
+    assert procedure_step_number("Run the migration later.") is None

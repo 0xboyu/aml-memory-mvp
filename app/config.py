@@ -27,6 +27,7 @@ class Settings:
     temporal_state_mode: str = "off"
     derived_memory_mode: str = "off"
     path_validation_mode: str = "off"
+    procedural_mode: str = "off"
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -65,6 +66,11 @@ class Settings:
                 "AML_PATH_VALIDATION_MODE must be off, connectivity, adjacency, or "
                 "deterministic"
             )
+        procedural_mode = os.getenv("AML_PROCEDURAL_MODE", "off").strip().lower()
+        if procedural_mode not in {"off", "scope", "ordering", "deterministic"}:
+            raise ValueError(
+                "AML_PROCEDURAL_MODE must be off, scope, ordering, or deterministic"
+            )
         return cls(
             database_path=Path(os.getenv("AML_DATABASE_PATH", "data/memory.db")),
             api_key=os.getenv("AML_API_KEY") or None,
@@ -89,4 +95,5 @@ class Settings:
             temporal_state_mode=temporal_state_mode,
             derived_memory_mode=derived_memory_mode,
             path_validation_mode=path_validation_mode,
+            procedural_mode=procedural_mode,
         )

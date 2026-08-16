@@ -270,6 +270,28 @@ def test_validated_path_excludes_disconnected_same_session_neighbor(tmp_path: Pa
     assert "Oslo" not in evidence
 
 
+def test_procedural_package_scopes_and_orders_named_workflow(tmp_path: Path) -> None:
+    configured = replace(settings(tmp_path), procedural_mode="deterministic")
+    client = TestClient(create_app(configured))
+    add_memories(client, [
+        {"role": "assistant", "timestamp": 1704067200000, "content": "Nova rollback step 3: restore traffic."},
+        {"role": "user", "timestamp": 1706745600000, "content": "Nova rollback step 1: stop traffic."},
+        {"role": "assistant", "timestamp": 1709251200000, "content": "Nova rollback step 2: restore the snapshot."},
+        {"role": "assistant", "timestamp": 1711929600000, "content": "Atlas rollback step 1: delete the snapshot."},
+    ])
+    result = client.post(
+        "/search",
+        json={
+            "query": "What is the Nova rollback workflow in step order?",
+            "user_id": "ranking-user",
+            "top_k": 3,
+        },
+    ).json()["data"]
+    evidence = "\n".join(item["content"] for item in result)
+    assert evidence.index("step 1") < evidence.index("step 2") < evidence.index("step 3")
+    assert "Atlas" not in evidence
+
+
 def test_choice_options_help_retrieve_exact_quantity(tmp_path: Path) -> None:
     client = TestClient(create_app(settings(tmp_path)))
     add_memories(client, [
