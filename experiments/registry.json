@@ -106,6 +106,26 @@
       "minimal_change": "Represent candidate path edges and reject endpoints lacking a supported chain; do not add iterative search.",
       "primary_metrics": ["evidence_path diagnostic pass count", "invalid/distractor path rejection"],
       "failure_checks": ["valid two-hop recall regression", "entity alias false rejection", "path explanation unsupported by raw IDs"],
+      "baseline_reports": [
+        "experiments/results/h2-combined-original-lexical.json",
+        "experiments/results/h2-combined-original-dense.json"
+      ],
+      "supplemental_diagnostic": {
+        "cases": "experiments/evidence_path_cases.json",
+        "sha256": "a50e83fed6a1ceebabaa41f8f9769cca8edc8e12f4834e7196a1794b3213f948",
+        "design": "Frozen before H3 implementation. One case isolates same-session adjacency leakage; one protects an alias only when the alias is explicitly co-mentioned in a raw edge.",
+        "baseline_reports": [
+          "experiments/results/h3-baseline-lexical.json",
+          "experiments/results/h3-baseline-dense.json"
+        ]
+      },
+      "next_trial": {
+        "id": "H3a",
+        "implementation_plan": "Before H3 implementation: extract only explicit capitalized entity phrases from the query and already-retrieved raw candidates; build a query-local hypergraph where each raw memory_id is an auditable edge connecting co-mentioned entities; retain rows reachable from a query entity and render validated path rows without adjacency expansion. If the query or candidates expose no entity graph, fall back unchanged. Do not issue another retrieval pass or synthesize an edge.",
+        "ablation_plan": "Compare connectivity filtering alone with adjacency suppression alone, then their combination. Connectivity must fix an invalid/missing-path case; adjacency suppression must independently prevent a same-session unvalidated neighbor in a focused unit case.",
+        "keep_rule": "Improve path_ambiguous_entity or path_missing_link, preserve valid two-hop and three-hop evidence plus all baseline-passing protective cases, add no external call, and stay below 2.0x Search p95."
+      },
+      "supplemental_baseline_result": "With H1/H2/H5 retained and H3 absent, lexical and dense both passed 0/2. The same-session case leaked Carol/Oslo through context expansion; the explicit-alias case also returned the disconnected distractor.",
       "keep_rule": "Keep if an invalid or ambiguous path case improves while valid two-hop recall and protective cases do not regress.",
       "status": "preregistered",
       "result": null,
